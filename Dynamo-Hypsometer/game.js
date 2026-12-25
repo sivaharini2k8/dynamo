@@ -711,9 +711,8 @@ function resolveRectCollision(block, obstacle) {
 function resolveBlockCollisions(activeBlock) {
   let hitAny = false;
 
-  // Solid platforms & central turbine structure (Level 2 uses split lanes without central blocker)
-  const obstaclesToCheck =
-    activeLevel === 2 ? solidPlatforms : solidObstacles;
+  // Solid platforms & central turbine structure (Level 2 lanes remain open vertically to reach lane targets)
+  const obstaclesToCheck = activeLevel === 2 ? [] : solidObstacles;
   obstaclesToCheck.forEach((obs) => {
     if (resolveRectCollision(activeBlock, obs)) {
       hitAny = true;
