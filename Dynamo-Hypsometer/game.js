@@ -44,6 +44,41 @@ const assemblyParticles = Array.from({ length: 14 }, (_, i) => ({
   isOrange: i % 2 === 1,
 }));
 
+// Polarity block definitions (Phase 6 visual showcase)
+const positiveBlock = {
+  polarity: "+",
+  type: "positive",
+  x: 148,
+  y: 296,
+  size: 64,
+  floatAmplitude: 6,
+  floatSpeed: 0.0022,
+  floatPhase: 0,
+  primaryColor: "#38c8ff",
+  glowColor: "rgba(56, 200, 255, 0.7)",
+  fillTop: "#1c4a73",
+  fillBottom: "#0e243b",
+  borderColor: "#78e0ff",
+  symbolColor: "#e6faff",
+};
+
+const negativeBlock = {
+  polarity: "\u2212",
+  type: "negative",
+  x: 688,
+  y: 296,
+  size: 64,
+  floatAmplitude: 6,
+  floatSpeed: 0.0022,
+  floatPhase: Math.PI,
+  primaryColor: "#ff6d3a",
+  glowColor: "rgba(255, 105, 52, 0.7)",
+  fillTop: "#6b2919",
+  fillBottom: "#38140d",
+  borderColor: "#ff9e73",
+  symbolColor: "#fff1e8",
+};
+
 function updateMenuSelection() {
   titleButtons.forEach((btn, idx) => {
     btn.classList.toggle(
@@ -743,6 +778,117 @@ function drawFlywheelCoilAssembly(time) {
   ctx.restore();
 }
 
+function drawPolarityBlock(block, time) {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.003 + block.floatPhase);
+  const floatOffset =
+    Math.sin(time * block.floatSpeed + block.floatPhase) * block.floatAmplitude;
+  const bx = block.x;
+  const by = block.y + floatOffset;
+  const s = block.size;
+  const cx = bx + s / 2;
+  const cy = by + s / 2;
+
+  ctx.save();
+
+  // Ambient pulsing energy aura behind the block
+  const aura = ctx.createRadialGradient(cx, cy, s * 0.2, cx, cy, s * 0.92);
+  aura.addColorStop(
+    0,
+    block.type === "positive"
+      ? `rgba(56, 200, 255, ${0.26 + pulse * 0.16})`
+      : `rgba(255, 102, 48, ${0.26 + pulse * 0.16})`
+  );
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, s * 0.92, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle orbiting energy particles around the block
+  for (let i = 0; i < 6; i++) {
+    const angle = time * 0.0012 + block.floatPhase + (i * Math.PI * 2) / 6;
+    const dist = s * 0.62 + Math.sin(time * 0.002 + i) * 5;
+    const px = cx + Math.cos(angle) * dist;
+    const py = cy + Math.sin(angle) * dist;
+    ctx.beginPath();
+    ctx.arc(px, py, 1.8 + (i % 2) * 0.7, 0, Math.PI * 2);
+    ctx.fillStyle =
+      block.type === "positive"
+        ? `rgba(120, 225, 255, ${0.45 + pulse * 0.35})`
+        : `rgba(255, 155, 105, ${0.45 + pulse * 0.35})`;
+    ctx.fill();
+  }
+
+  // Outer metallic casing
+  ctx.shadowColor = block.glowColor;
+  ctx.shadowBlur = 12 + pulse * 8;
+  const bodyGrad = ctx.createLinearGradient(bx, by, bx, by + s);
+  bodyGrad.addColorStop(0, block.fillTop);
+  bodyGrad.addColorStop(1, block.fillBottom);
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(bx, by, s, s);
+
+  ctx.strokeStyle = block.borderColor;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(bx, by, s, s);
+  ctx.shadowBlur = 0;
+
+  // Inner metallic plate (visually distinct between positive and negative)
+  if (block.type === "positive") {
+    ctx.strokeStyle = "rgba(130, 225, 255, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx + 7, by + 7, s - 14, s - 14);
+  } else {
+    // Chamfered inner frame for negative block
+    const m = 8;
+    const c = 8;
+    ctx.strokeStyle = "rgba(255, 165, 120, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(bx + m + c, by + m);
+    ctx.lineTo(bx + s - m - c, by + m);
+    ctx.lineTo(bx + s - m, by + m + c);
+    ctx.lineTo(bx + s - m, by + s - m - c);
+    ctx.lineTo(bx + s - m - c, by + s - m);
+    ctx.lineTo(bx + m + c, by + s - m);
+    ctx.lineTo(bx + m, by + s - m - c);
+    ctx.lineTo(bx + m, by + m + c);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  // Corner rivets
+  ctx.fillStyle = block.type === "positive" ? "#8adfff" : "#ffb088";
+  const rivetInset = 5;
+  [
+    [bx + rivetInset, by + rivetInset],
+    [bx + s - rivetInset, by + rivetInset],
+    [bx + rivetInset, by + s - rivetInset],
+    [bx + s - rivetInset, by + s - rivetInset],
+  ].forEach(([rx, ry]) => {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Glowing polarity symbol (+ or −)
+  ctx.fillStyle = block.symbolColor;
+  ctx.shadowColor = block.primaryColor;
+  ctx.shadowBlur = 12 + pulse * 6;
+  ctx.font = '800 38px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(block.polarity, cx, cy + 2);
+  ctx.shadowBlur = 0;
+
+  ctx.restore();
+}
+
+function drawPolarityBlocks(time) {
+  drawPolarityBlock(positiveBlock, time);
+  drawPolarityBlock(negativeBlock, time);
+}
+
 function drawGlowingParticles(time) {
   particles.forEach((p) => {
     p.y -= p.speedY;
@@ -808,6 +954,7 @@ function render(time = 0) {
   drawAtmosphericLighting(time);
   drawWallsAndPlatforms(time);
   drawFlywheelCoilAssembly(time);
+  drawPolarityBlocks(time);
   drawWaterChannel(time);
   drawGlowingParticles(time);
   drawFrameAndLabel();
