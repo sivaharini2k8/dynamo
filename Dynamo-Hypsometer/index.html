@@ -60,6 +60,42 @@
           </button>
         </div>
       </section>
+
+      <!-- Level 1 Introduction Overlay -->
+      <section id="levelIntroScreen" class="overlay-screen" aria-label="Level 1 introduction" hidden>
+        <div class="instructions-panel">
+          <span class="level-badge">DIFFICULTY: EASY</span>
+          <h2 class="panel-heading">LEVEL 1 &ndash; TURBINE TRAINING</h2>
+          <p class="level-objective">
+            Pair the opposite polarity blocks to form a stable energy bridge and guide it up to the elevation target.
+          </p>
+          <div class="menu-buttons">
+            <button id="playLevelBtn" class="menu-btn primary-btn" type="button">
+              PLAY LEVEL
+            </button>
+            <button id="levelBackBtn" class="menu-btn secondary-btn" type="button">
+              BACK
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level 1 Complete Overlay -->
+      <section id="levelCompleteScreen" class="overlay-screen" aria-label="Level 1 complete" hidden>
+        <div class="instructions-panel completion-panel">
+          <h2 class="panel-heading success-heading">LEVEL 1 COMPLETE</h2>
+          <p id="completedElevationText" class="completion-stats">ELEVATION: 12.0 m / 12.0 m</p>
+          <p class="unlock-badge">LEVEL 2 UNLOCKED</p>
+          <div class="menu-buttons">
+            <button id="continueBtn" class="menu-btn primary-btn" type="button">
+              CONTINUE
+            </button>
+            <button id="replayLevelBtn" class="menu-btn secondary-btn" type="button">
+              REPLAY LEVEL
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
   <script src="game.js"></script>

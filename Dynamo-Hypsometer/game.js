@@ -3,9 +3,16 @@ const ctx = canvas.getContext("2d");
 
 const titleScreen = document.getElementById("titleScreen");
 const instructionsScreen = document.getElementById("instructionsScreen");
+const levelIntroScreen = document.getElementById("levelIntroScreen");
+const levelCompleteScreen = document.getElementById("levelCompleteScreen");
 const startBtn = document.getElementById("startBtn");
 const instructionsBtn = document.getElementById("instructionsBtn");
 const backBtn = document.getElementById("backBtn");
+const playLevelBtn = document.getElementById("playLevelBtn");
+const levelBackBtn = document.getElementById("levelBackBtn");
+const continueBtn = document.getElementById("continueBtn");
+const replayLevelBtn = document.getElementById("replayLevelBtn");
+const completedElevationText = document.getElementById("completedElevationText");
 
 const CANVAS_WIDTH = 900;
 const CANVAS_HEIGHT = 600;
@@ -17,7 +24,9 @@ canvas.height = CANVAS_HEIGHT;
 const GAME_STATE = {
   TITLE: "title",
   INSTRUCTIONS: "instructions",
+  LEVEL_INTRO: "level_intro",
   STARTED: "started",
+  LEVEL_COMPLETE: "level_complete",
 };
 
 let currentState = GAME_STATE.TITLE;
@@ -54,6 +63,34 @@ const bridgeParticles = Array.from({ length: 12 }, (_, i) => ({
   size: 1.6 + (i % 3) * 0.8,
   direction: i % 2 === 0 ? 1 : -1,
 }));
+
+// Phase 10 Level 1 guided starter stage state
+let level2Unlocked = false;
+let hasSelectedPositive = false;
+let hasSelectedNegative = false;
+let hasMovedPositive = false;
+let hasMovedNegative = false;
+let elevationProgress = 0; // 0 to 1
+let elevationMeters = 0;
+let levelCompleteTimer = 0;
+let level1Complete = false;
+
+const START_PLATFORM_Y = 378;
+const ELEVATION_TARGET = {
+  x: CANVAS_WIDTH / 2 - 46,
+  y: 112,
+  width: 92,
+  height: 36,
+  targetMeters: 12.0,
+};
+
+const TUTORIAL_STEPS = [
+  "Step 1: Select the positive block.",
+  "Step 2: Select the negative block.",
+  "Step 3: Position both blocks.",
+  "Step 4: Activate the energy bridge.",
+  "Step 5: Reach the elevation target.",
+];
 
 const solidPlatforms = [
   { x: 82, y: 224, width: 152, height: 16, kind: "platform" },
@@ -139,6 +176,32 @@ function updateMenuSelection() {
   );
 }
 
+function resetLevel1() {
+  positiveBlock.x = 148;
+  positiveBlock.y = 296;
+  negativeBlock.x = 688;
+  negativeBlock.y = 296;
+
+  selectedBlockType = "positive";
+  hasSelectedPositive = false;
+  hasSelectedNegative = false;
+  hasMovedPositive = false;
+  hasMovedNegative = false;
+  matchDetected = false;
+  bridgeActive = false;
+  bridgeActivationProgress = 0;
+  bridgeFlashTimer = 0;
+  collisionDetected = false;
+  blockToBlockTouching = false;
+  collisionFlashTimer = 0;
+  elevationProgress = 0;
+  elevationMeters = 0;
+  levelCompleteTimer = 0;
+  level1Complete = false;
+  keysPressed.clear();
+  isDragging = false;
+}
+
 function setState(nextState) {
   currentState = nextState;
 
@@ -150,6 +213,8 @@ function setState(nextState) {
 
   const showTitle = currentState === GAME_STATE.TITLE;
   const showInstructions = currentState === GAME_STATE.INSTRUCTIONS;
+  const showLevelIntro = currentState === GAME_STATE.LEVEL_INTRO;
+  const showLevelComplete = currentState === GAME_STATE.LEVEL_COMPLETE;
 
   titleScreen.hidden = !showTitle;
   titleScreen.style.display = showTitle ? "flex" : "none";
@@ -159,22 +224,39 @@ function setState(nextState) {
   instructionsScreen.style.display = showInstructions ? "flex" : "none";
   instructionsScreen.classList.toggle("active", showInstructions);
 
+  levelIntroScreen.hidden = !showLevelIntro;
+  levelIntroScreen.style.display = showLevelIntro ? "flex" : "none";
+  levelIntroScreen.classList.toggle("active", showLevelIntro);
+
+  levelCompleteScreen.hidden = !showLevelComplete;
+  levelCompleteScreen.style.display = showLevelComplete ? "flex" : "none";
+  levelCompleteScreen.classList.toggle("active", showLevelComplete);
+
   if (showTitle) {
     selectedMenuIndex = 0;
     titleButtons[selectedMenuIndex].focus();
   } else if (showInstructions) {
     backBtn.focus();
+  } else if (showLevelIntro) {
+    playLevelBtn.focus();
+  } else if (showLevelComplete) {
+    completedElevationText.textContent = `ELEVATION: ${ELEVATION_TARGET.targetMeters.toFixed(1)} m / ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`;
+    continueBtn.focus();
   } else {
     startBtn.blur();
     instructionsBtn.blur();
     backBtn.blur();
+    playLevelBtn.blur();
+    levelBackBtn.blur();
+    continueBtn.blur();
+    replayLevelBtn.blur();
   }
 
   updateMenuSelection();
 }
 
 startBtn.addEventListener("click", () => {
-  setState(GAME_STATE.STARTED);
+  setState(GAME_STATE.LEVEL_INTRO);
 });
 
 instructionsBtn.addEventListener("click", () => {
@@ -183,6 +265,24 @@ instructionsBtn.addEventListener("click", () => {
 
 backBtn.addEventListener("click", () => {
   setState(GAME_STATE.TITLE);
+});
+
+playLevelBtn.addEventListener("click", () => {
+  resetLevel1();
+  setState(GAME_STATE.STARTED);
+});
+
+levelBackBtn.addEventListener("click", () => {
+  setState(GAME_STATE.TITLE);
+});
+
+continueBtn.addEventListener("click", () => {
+  setState(GAME_STATE.TITLE);
+});
+
+replayLevelBtn.addEventListener("click", () => {
+  resetLevel1();
+  setState(GAME_STATE.STARTED);
 });
 
 titleButtons.forEach((btn, idx) => {
@@ -199,6 +299,8 @@ function getSelectedBlock() {
 function switchSelectedBlock() {
   selectedBlockType =
     selectedBlockType === "positive" ? "negative" : "positive";
+  if (selectedBlockType === "positive") hasSelectedPositive = true;
+  if (selectedBlockType === "negative") hasSelectedNegative = true;
   switchFlashTimer = 18;
 }
 
@@ -353,6 +455,54 @@ function updatePolarityBridge() {
   }
 }
 
+function getCurrentTutorialStep() {
+  if (!hasSelectedPositive) return 0;
+  if (!hasSelectedNegative) return 1;
+  if (!matchDetected && !(hasMovedPositive && hasMovedNegative)) return 2;
+  if (!bridgeActive) return 3;
+  return 4;
+}
+
+function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function updateLevel1Elevation() {
+  if (level1Complete) return;
+
+  const p = getBlockCenter(positiveBlock, false);
+  const n = getBlockCenter(negativeBlock, false);
+  const targetCx = ELEVATION_TARGET.x + ELEVATION_TARGET.width / 2;
+  const targetCy = ELEVATION_TARGET.y + ELEVATION_TARGET.height / 2;
+
+  const highestY = Math.min(p.y, n.y);
+  const rawProgress = (START_PLATFORM_Y - highestY) / (START_PLATFORM_Y - targetCy);
+  elevationProgress = Math.max(0, Math.min(1, rawProgress));
+  elevationMeters = elevationProgress * ELEVATION_TARGET.targetMeters;
+
+  const distToBridge = bridgeActive
+    ? pointToSegmentDistance(targetCx, targetCy, p.x, p.y, n.x, n.y)
+    : Infinity;
+
+  if (bridgeActive && distToBridge <= 48) {
+    elevationProgress = 1;
+    elevationMeters = ELEVATION_TARGET.targetMeters;
+    levelCompleteTimer += 1;
+    if (levelCompleteTimer >= 18) {
+      level1Complete = true;
+      level2Unlocked = true;
+      setState(GAME_STATE.LEVEL_COMPLETE);
+    }
+  } else {
+    levelCompleteTimer = 0;
+  }
+}
+
 function updateSelectedBlockMovement() {
   if (currentState !== GAME_STATE.STARTED) return;
 
@@ -366,6 +516,8 @@ function updateSelectedBlockMovement() {
   collisionDetected = false;
 
   const block = getSelectedBlock();
+  const prevX = block.x;
+  const prevY = block.y;
 
   if (!isDragging) {
     let dx = 0;
@@ -389,7 +541,14 @@ function updateSelectedBlockMovement() {
   }
 
   resolveBlockCollisions(block);
+
+  if (Math.abs(block.x - prevX) > 0.2 || Math.abs(block.y - prevY) > 0.2) {
+    if (block.type === "positive") hasMovedPositive = true;
+    if (block.type === "negative") hasMovedNegative = true;
+  }
+
   updatePolarityBridge();
+  updateLevel1Elevation();
 }
 
 function getCanvasPointerPos(event) {
@@ -434,6 +593,8 @@ function handleMouseDown(event) {
       selectedBlockType = target.type;
       switchFlashTimer = 14;
     }
+    if (target.type === "positive") hasSelectedPositive = true;
+    if (target.type === "negative") hasSelectedNegative = true;
     isDragging = true;
     dragOffsetX = pos.x - target.x;
     dragOffsetY = pos.y - target.y;
@@ -1430,7 +1591,68 @@ function drawEnergyBridge(time) {
   }
 }
 
+function drawElevationTarget(time) {
+  if (currentState !== GAME_STATE.STARTED) return;
+
+  const t = ELEVATION_TARGET;
+  const cx = t.x + t.width / 2;
+  const cy = t.y + t.height / 2;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.004);
+  const reached = levelCompleteTimer > 0 || level1Complete;
+
+  ctx.save();
+
+  // Subtle vertical shaft guide line below target
+  ctx.strokeStyle = reached
+    ? "rgba(95, 255, 185, 0.45)"
+    : "rgba(90, 210, 255, 0.22)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(cx, t.y + t.height);
+  ctx.lineTo(cx, START_PLATFORM_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Pulsing glow halo
+  const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 56);
+  halo.addColorStop(
+    0,
+    reached
+      ? `rgba(88, 255, 180, ${0.38 + pulse * 0.2})`
+      : `rgba(68, 215, 255, ${0.22 + pulse * 0.14})`
+  );
+  halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Target beacon box
+  ctx.fillStyle = reached ? "rgba(18, 68, 48, 0.88)" : "rgba(12, 32, 54, 0.86)";
+  ctx.strokeStyle = reached ? "#75ffbe" : "#62dcff";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = reached ? "#4fffad" : "#38cfff";
+  ctx.shadowBlur = 10 + pulse * 8;
+  ctx.fillRect(t.x, t.y, t.width, t.height);
+  ctx.strokeRect(t.x, t.y, t.width, t.height);
+  ctx.shadowBlur = 0;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '800 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillStyle = reached ? "#b8ffe0" : "#b8eeff";
+  ctx.fillText("TARGET", cx, cy - 6);
+  ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillStyle = reached ? "#6cffbc" : "#56dcff";
+  ctx.fillText(`${t.targetMeters.toFixed(1)} m`, cx, cy + 8);
+
+  ctx.restore();
+}
+
 function drawPolarityBlocks(time) {
+  drawElevationTarget(time);
+
   // Subtle contact glow when positive and negative blocks touch
   if (currentState === GAME_STATE.STARTED && blockToBlockTouching) {
     const px = positiveBlock.x + positiveBlock.size / 2;
@@ -1570,16 +1792,38 @@ function drawFrameAndLabel() {
       ctx.fillStyle = `rgba(110, 245, 255, ${bannerAlpha})`;
       ctx.shadowColor = "#2cc8ff";
       ctx.shadowBlur = bridgeFlashTimer > 0 ? 14 : 6;
-      ctx.fillText("BRIDGE ACTIVATED", CANVAS_WIDTH / 2, 92);
+      ctx.fillText("BRIDGE ACTIVATED", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 36);
       ctx.restore();
     } else if (collisionDetected || collisionFlashTimer > 0) {
       ctx.save();
       ctx.fillStyle = "rgba(255, 195, 90, 0.92)";
       ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText("COLLISION DETECTED", CANVAS_WIDTH / 2, 92);
+      ctx.fillText("COLLISION DETECTED", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 36);
       ctx.restore();
     }
+
+    // Phase 10 Guided Tutorial Step & Elevation Progress bar
+    const stepIndex = getCurrentTutorialStep();
+    ctx.fillStyle = "rgba(8, 16, 28, 0.8)";
+    ctx.strokeStyle = "rgba(70, 155, 205, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 22);
+    ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 22);
+
+    ctx.textBaseline = "middle";
+    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#cdeeff";
+    ctx.fillText(TUTORIAL_STEPS[stepIndex], 108, 91);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = levelCompleteTimer > 0 ? "#75ffbe" : "#6edaff";
+    ctx.fillText(
+      `ELEVATION: ${elevationMeters.toFixed(1)} / ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`,
+      CANVAS_WIDTH - 108,
+      91
+    );
 
     // Subtle bottom controls hint bar inside the water channel edge
     ctx.textAlign = "center";
