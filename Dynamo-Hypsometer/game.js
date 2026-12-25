@@ -1,6 +1,12 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+const titleScreen = document.getElementById("titleScreen");
+const instructionsScreen = document.getElementById("instructionsScreen");
+const startBtn = document.getElementById("startBtn");
+const instructionsBtn = document.getElementById("instructionsBtn");
+const backBtn = document.getElementById("backBtn");
+
 const CANVAS_WIDTH = 900;
 const CANVAS_HEIGHT = 600;
 const WATER_LEVEL = 472;
@@ -8,12 +14,119 @@ const WATER_LEVEL = 472;
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
 
+const GAME_STATE = {
+  TITLE: "title",
+  INSTRUCTIONS: "instructions",
+  STARTED: "started",
+};
+
+let currentState = GAME_STATE.TITLE;
+let selectedMenuIndex = 0;
+const titleButtons = [startBtn, instructionsBtn];
 let animationFrameId = null;
+
+// Ambient glowing particles floating inside the turbine chamber
+const particles = Array.from({ length: 28 }, (_, i) => ({
+  x: 95 + ((i * 73) % (CANVAS_WIDTH - 190)),
+  y: 70 + ((i * 59) % (WATER_LEVEL - 80)),
+  radius: 1.2 + (i % 3) * 0.9,
+  speedY: 0.14 + (i % 4) * 0.06,
+  driftPhase: i * 0.85,
+  alpha: 0.25 + (i % 5) * 0.12,
+}));
+
+function updateMenuSelection() {
+  titleButtons.forEach((btn, idx) => {
+    btn.classList.toggle(
+      "is-selected",
+      currentState === GAME_STATE.TITLE && idx === selectedMenuIndex
+    );
+  });
+  backBtn.classList.toggle(
+    "is-selected",
+    currentState === GAME_STATE.INSTRUCTIONS
+  );
+}
+
+function setState(nextState) {
+  currentState = nextState;
+
+  const showTitle = currentState === GAME_STATE.TITLE;
+  const showInstructions = currentState === GAME_STATE.INSTRUCTIONS;
+
+  titleScreen.hidden = !showTitle;
+  instructionsScreen.hidden = !showInstructions;
+
+  if (showTitle) {
+    selectedMenuIndex = 0;
+    titleButtons[selectedMenuIndex].focus();
+  } else if (showInstructions) {
+    backBtn.focus();
+  } else {
+    startBtn.blur();
+    instructionsBtn.blur();
+    backBtn.blur();
+  }
+
+  updateMenuSelection();
+}
+
+startBtn.addEventListener("click", () => {
+  setState(GAME_STATE.STARTED);
+});
+
+instructionsBtn.addEventListener("click", () => {
+  setState(GAME_STATE.INSTRUCTIONS);
+});
+
+backBtn.addEventListener("click", () => {
+  setState(GAME_STATE.TITLE);
+});
+
+titleButtons.forEach((btn, idx) => {
+  btn.addEventListener("mouseenter", () => {
+    selectedMenuIndex = idx;
+    updateMenuSelection();
+  });
+});
+
+window.addEventListener("keydown", (event) => {
+  if (currentState === GAME_STATE.TITLE) {
+    if (event.key === "ArrowUp" || event.key === "w" || event.key === "W") {
+      event.preventDefault();
+      selectedMenuIndex =
+        (selectedMenuIndex - 1 + titleButtons.length) % titleButtons.length;
+      titleButtons[selectedMenuIndex].focus();
+      updateMenuSelection();
+    } else if (
+      event.key === "ArrowDown" ||
+      event.key === "s" ||
+      event.key === "S"
+    ) {
+      event.preventDefault();
+      selectedMenuIndex = (selectedMenuIndex + 1) % titleButtons.length;
+      titleButtons[selectedMenuIndex].focus();
+      updateMenuSelection();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      titleButtons[selectedMenuIndex].click();
+    }
+  } else if (currentState === GAME_STATE.INSTRUCTIONS) {
+    if (event.key === "Enter" || event.key === "Escape" || event.key === "Backspace") {
+      event.preventDefault();
+      setState(GAME_STATE.TITLE);
+    }
+  } else if (currentState === GAME_STATE.STARTED) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setState(GAME_STATE.TITLE);
+    }
+  }
+});
 
 function drawBackdrop(time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.0012);
 
-  // Deep navy & charcoal chamber gradient
   const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
   bg.addColorStop(0, "#0d1624");
   bg.addColorStop(0.45, "#0a1320");
@@ -22,7 +135,6 @@ function drawBackdrop(time) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // Subtle recessed back-wall panel grid
   ctx.strokeStyle = "rgba(100, 145, 190, 0.06)";
   ctx.lineWidth = 1;
   for (let x = 90; x < CANVAS_WIDTH - 90; x += 60) {
@@ -38,7 +150,6 @@ function drawBackdrop(time) {
     ctx.stroke();
   }
 
-  // Central cyan dynamo glow
   const coreGlow = ctx.createRadialGradient(
     CANVAS_WIDTH / 2,
     275,
@@ -59,7 +170,6 @@ function drawAtmosphericLighting(time) {
   const fixtures = [210, 450, 690];
 
   fixtures.forEach((fx) => {
-    // Overhead light cone
     const cone = ctx.createLinearGradient(fx, 42, fx, 340);
     cone.addColorStop(0, `rgba(110, 210, 255, ${0.14 * flicker})`);
     cone.addColorStop(0.5, `rgba(60, 160, 235, ${0.045 * flicker})`);
@@ -74,7 +184,6 @@ function drawAtmosphericLighting(time) {
     ctx.closePath();
     ctx.fill();
 
-    // Fixture lamp bar
     ctx.fillStyle = "#1c2838";
     ctx.fillRect(fx - 28, 36, 56, 10);
     ctx.fillStyle = `rgba(145, 230, 255, ${0.85 * flicker})`;
@@ -87,7 +196,6 @@ function drawTurbineMachinery(time) {
   const cy = 278;
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.0018);
 
-  // Heavy horizontal drive shaft housing
   const shaftGrad = ctx.createLinearGradient(0, cy - 34, 0, cy + 34);
   shaftGrad.addColorStop(0, "#354659");
   shaftGrad.addColorStop(0.45, "#233040");
@@ -99,7 +207,6 @@ function drawTurbineMachinery(time) {
   ctx.lineWidth = 1.5;
   ctx.strokeRect(100, cy - 30, CANVAS_WIDTH - 200, 60);
 
-  // Vertical stator support column beneath turbine
   const colGrad = ctx.createLinearGradient(cx - 72, 0, cx + 72, 0);
   colGrad.addColorStop(0, "#141d29");
   colGrad.addColorStop(0.5, "#263547");
@@ -107,7 +214,6 @@ function drawTurbineMachinery(time) {
   ctx.fillStyle = colGrad;
   ctx.fillRect(cx - 64, cy + 120, 128, WATER_LEVEL - (cy + 110));
 
-  // Outer turbine casing ring
   ctx.beginPath();
   ctx.arc(cx, cy, 168, 0, Math.PI * 2);
   const outerRingGrad = ctx.createRadialGradient(cx, cy, 120, cx, cy, 172);
@@ -120,7 +226,6 @@ function drawTurbineMachinery(time) {
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Inner recessed turbine pit
   ctx.beginPath();
   ctx.arc(cx, cy, 132, 0, Math.PI * 2);
   ctx.fillStyle = "#0a111a";
@@ -129,7 +234,6 @@ function drawTurbineMachinery(time) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  // Slowly rotating turbine rotor blades
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(time * 0.00035);
@@ -160,7 +264,6 @@ function drawTurbineMachinery(time) {
   }
   ctx.restore();
 
-  // Center dynamo hub
   ctx.beginPath();
   ctx.arc(cx, cy, 42, 0, Math.PI * 2);
   const hubGrad = ctx.createRadialGradient(cx - 10, cy - 10, 6, cx, cy, 44);
@@ -173,7 +276,6 @@ function drawTurbineMachinery(time) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Glowing core ring on hub
   ctx.beginPath();
   ctx.arc(cx, cy, 18, 0, Math.PI * 2);
   ctx.fillStyle = `rgba(65, 205, 255, ${0.42 + pulse * 0.25})`;
@@ -182,7 +284,6 @@ function drawTurbineMachinery(time) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Bolts around outer casing
   ctx.fillStyle = "#5c748f";
   for (let i = 0; i < 16; i++) {
     const angle = (i * Math.PI * 2) / 16;
@@ -195,7 +296,6 @@ function drawTurbineMachinery(time) {
 }
 
 function drawPipesAndCables() {
-  // Vertical heavy intake pipes on left & right inner walls
   const drawVerticalPipe = (x, width) => {
     const grad = ctx.createLinearGradient(x, 0, x + width, 0);
     grad.addColorStop(0, "#18222e");
@@ -205,7 +305,6 @@ function drawPipesAndCables() {
     ctx.fillStyle = grad;
     ctx.fillRect(x, 42, width, WATER_LEVEL - 22);
 
-    // Pipe flanges
     ctx.fillStyle = "#2c3d50";
     ctx.strokeStyle = "#506780";
     ctx.lineWidth = 1;
@@ -220,7 +319,6 @@ function drawPipesAndCables() {
   drawVerticalPipe(CANVAS_WIDTH - 126, 28);
   drawVerticalPipe(CANVAS_WIDTH - 154, 16);
 
-  // Overhead horizontal conduit pipe
   const hPipe = ctx.createLinearGradient(0, 62, 0, 82);
   hPipe.addColorStop(0, "#3b5066");
   hPipe.addColorStop(0.5, "#233242");
@@ -231,7 +329,6 @@ function drawPipesAndCables() {
   ctx.lineWidth = 1;
   ctx.strokeRect(76, 62, CANVAS_WIDTH - 152, 20);
 
-  // Hanging power cables (subtle arcs)
   ctx.strokeStyle = "#111924";
   ctx.lineWidth = 3;
   const drawCable = (x1, y1, cx, cy, x2, y2) => {
@@ -249,7 +346,6 @@ function drawPipesAndCables() {
 function drawWallsAndPlatforms(time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.0025);
 
-  // Left and right tall industrial walls
   const leftWall = ctx.createLinearGradient(0, 0, 82, 0);
   leftWall.addColorStop(0, "#0d131c");
   leftWall.addColorStop(0.75, "#1a2432");
@@ -264,7 +360,6 @@ function drawWallsAndPlatforms(time) {
   ctx.fillStyle = rightWall;
   ctx.fillRect(CANVAS_WIDTH - 82, 0, 82, CANVAS_HEIGHT);
 
-  // Structural wall ribs & rivets
   for (let y = 48; y < CANVAS_HEIGHT; y += 72) {
     ctx.fillStyle = "#243242";
     ctx.fillRect(12, y, 58, 10);
@@ -275,7 +370,6 @@ function drawWallsAndPlatforms(time) {
     ctx.fillRect(CANVAS_WIDTH - 68, y + 1, 54, 2);
   }
 
-  // Subtle vertical indicator lights on the walls
   const lightPositions = [180, 320, 440];
   lightPositions.forEach((ly, i) => {
     const glowAlpha = i === 1 ? 0.5 + pulse * 0.45 : 0.65;
@@ -284,7 +378,6 @@ function drawWallsAndPlatforms(time) {
     ctx.fillRect(CANVAS_WIDTH - 72, ly, 4, 18);
   });
 
-  // Metallic catwalk platforms with truss supports
   const drawPlatform = (x, y, w) => {
     const pGrad = ctx.createLinearGradient(0, y, 0, y + 16);
     pGrad.addColorStop(0, "#465d75");
@@ -300,7 +393,6 @@ function drawWallsAndPlatforms(time) {
     ctx.lineTo(x + w, y + 0.5);
     ctx.stroke();
 
-    // Cross-bracing under platform
     ctx.strokeStyle = "rgba(72, 96, 122, 0.55)";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -311,7 +403,6 @@ function drawWallsAndPlatforms(time) {
     }
     ctx.stroke();
 
-    // Railing
     ctx.strokeStyle = "rgba(110, 145, 180, 0.5)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -329,7 +420,6 @@ function drawWallsAndPlatforms(time) {
   drawPlatform(82, 378, 186);
   drawPlatform(CANVAS_WIDTH - 268, 378, 186);
 
-  // Top ceiling girder
   const ceilingGrad = ctx.createLinearGradient(0, 0, 0, 42);
   ceilingGrad.addColorStop(0, "#101722");
   ceilingGrad.addColorStop(1, "#223040");
@@ -347,14 +437,12 @@ function drawWallsAndPlatforms(time) {
 function drawWaterChannel(time) {
   const t = time * 0.0016;
 
-  // Deep blue water gradient
   const waterGrad = ctx.createLinearGradient(0, WATER_LEVEL, 0, CANVAS_HEIGHT);
   waterGrad.addColorStop(0, "rgba(28, 125, 195, 0.92)");
   waterGrad.addColorStop(0.28, "rgba(14, 72, 132, 0.95)");
   waterGrad.addColorStop(0.7, "rgba(8, 38, 82, 0.98)");
   waterGrad.addColorStop(1, "rgba(4, 18, 42, 1)");
 
-  // Animated water surface contour
   ctx.beginPath();
   ctx.moveTo(0, CANVAS_HEIGHT);
   for (let x = 0; x <= CANVAS_WIDTH; x += 15) {
@@ -369,7 +457,6 @@ function drawWaterChannel(time) {
   ctx.fillStyle = waterGrad;
   ctx.fill();
 
-  // Glowing cyan surface rim
   ctx.beginPath();
   for (let x = 0; x <= CANVAS_WIDTH; x += 15) {
     const waveY =
@@ -383,7 +470,6 @@ function drawWaterChannel(time) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  // Shimmering blue reflections inside the water channel
   for (let i = 0; i < 9; i++) {
     const ry = WATER_LEVEL + 18 + i * 12;
     const width = 95 + (i % 3) * 55;
@@ -394,7 +480,6 @@ function drawWaterChannel(time) {
     ctx.fillRect(CANVAS_WIDTH / 2 - width / 2 + offset, ry, width, 2);
   }
 
-  // Secondary ambient ripples near the walls
   ctx.fillStyle = "rgba(75, 195, 255, 0.14)";
   for (let i = 0; i < 4; i++) {
     const ry = WATER_LEVEL + 26 + i * 24;
@@ -404,13 +489,28 @@ function drawWaterChannel(time) {
   }
 }
 
+function drawGlowingParticles(time) {
+  particles.forEach((p) => {
+    p.y -= p.speedY;
+    if (p.y < 52) {
+      p.y = WATER_LEVEL - 8;
+    }
+
+    const px = p.x + Math.sin(time * 0.001 + p.driftPhase) * 10;
+    const twinkle = 0.65 + 0.35 * Math.sin(time * 0.003 + p.driftPhase);
+
+    ctx.beginPath();
+    ctx.arc(px, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(110, 225, 255, ${p.alpha * twinkle})`;
+    ctx.fill();
+  });
+}
+
 function drawFrameAndLabel() {
-  // Subtle inner metallic border
   ctx.strokeStyle = "#3f5772";
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, CANVAS_WIDTH - 2, CANVAS_HEIGHT - 2);
 
-  // Small title label
   ctx.save();
   ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.fillStyle = "rgba(195, 232, 255, 0.9)";
@@ -418,11 +518,31 @@ function drawFrameAndLabel() {
   ctx.textAlign = "left";
   ctx.fillText("DYNAMO HYPSOMETER", 92, 21);
 
-  // Subtle status indicator dot next to label
   ctx.beginPath();
   ctx.arc(80, 21, 3.5, 0, Math.PI * 2);
   ctx.fillStyle = "#52d1ff";
   ctx.fill();
+
+  if (currentState === GAME_STATE.STARTED) {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(155, 212, 245, 0.78)";
+    ctx.font = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText("ESC: TITLE MENU", CANVAS_WIDTH - 90, 21);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(18, 34, 54, 0.82)";
+    ctx.strokeStyle = "rgba(85, 195, 255, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(CANVAS_WIDTH / 2 - 190, CANVAS_HEIGHT / 2 - 36, 380, 72);
+    ctx.strokeRect(CANVAS_WIDTH / 2 - 190, CANVAS_HEIGHT / 2 - 36, 380, 72);
+
+    ctx.fillStyle = "#eaf7ff";
+    ctx.font = '700 18px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText("SYSTEM READY", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 8);
+    ctx.fillStyle = "#7dd8ff";
+    ctx.font = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText("Press ESC to return to title screen", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 16);
+  }
   ctx.restore();
 }
 
@@ -434,6 +554,7 @@ function render(time = 0) {
   drawAtmosphericLighting(time);
   drawWallsAndPlatforms(time);
   drawWaterChannel(time);
+  drawGlowingParticles(time);
   drawFrameAndLabel();
 }
 
@@ -451,4 +572,5 @@ function handleResize() {
 }
 
 window.addEventListener("resize", handleResize);
+updateMenuSelection();
 animationFrameId = window.requestAnimationFrame(animate);

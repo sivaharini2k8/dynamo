@@ -10,6 +10,56 @@
   <main class="game-wrapper">
     <div class="game-container">
       <canvas id="gameCanvas" width="900" height="600" aria-label="Dynamo Hypsometer game canvas"></canvas>
+
+      <!-- Title Screen Overlay -->
+      <section id="titleScreen" class="overlay-screen active" aria-label="Title screen">
+        <div class="title-panel">
+          <div class="turbine-emblem" aria-hidden="true">
+            <svg viewBox="0 0 80 80" class="emblem-svg">
+              <circle cx="40" cy="40" r="34" class="emblem-ring-outer" />
+              <g class="emblem-rotor">
+                <rect x="37" y="8" width="6" height="64" rx="2" />
+                <rect x="8" y="37" width="64" height="6" rx="2" />
+                <rect x="37" y="8" width="6" height="64" rx="2" transform="rotate(45 40 40)" />
+                <rect x="8" y="37" width="64" height="6" rx="2" transform="rotate(45 40 40)" />
+              </g>
+              <circle cx="40" cy="40" r="14" class="emblem-hub" />
+              <circle cx="40" cy="40" r="6" class="emblem-core" />
+            </svg>
+          </div>
+
+          <h1 class="game-title">DYNAMO HYPSOMETER</h1>
+          <p class="game-subtitle">MASTER THE POWER OF POLARITY</p>
+
+          <div class="menu-buttons" role="menu">
+            <button id="startBtn" class="menu-btn primary-btn" type="button" role="menuitem">
+              START GAME
+            </button>
+            <button id="instructionsBtn" class="menu-btn secondary-btn" type="button" role="menuitem">
+              INSTRUCTIONS
+            </button>
+          </div>
+
+          <p class="nav-hint">USE &uarr; / &darr; AND ENTER</p>
+        </div>
+      </section>
+
+      <!-- Instructions Panel Overlay -->
+      <section id="instructionsScreen" class="overlay-screen" aria-label="Instructions screen" hidden>
+        <div class="instructions-panel">
+          <h2 class="panel-heading">INSTRUCTIONS</h2>
+          <ul class="instructions-list">
+            <li>Pair opposite polarity blocks.</li>
+            <li>Build stable bridges.</li>
+            <li>Measure elevation steps.</li>
+            <li>Complete turbine-pit challenges.</li>
+            <li>Reach the target to win.</li>
+          </ul>
+          <button id="backBtn" class="menu-btn secondary-btn" type="button">
+            BACK
+          </button>
+        </div>
+      </section>
     </div>
   </main>
   <script src="game.js"></script>
