@@ -216,11 +216,13 @@ function getCanvasPointerPos(event) {
 }
 
 function isPointInBlock(px, py, block) {
+  const by = typeof block.renderY === "number" ? block.renderY : block.y;
+  const pad = 6;
   return (
-    px >= block.x &&
-    px <= block.x + block.size &&
-    py >= block.y - 8 &&
-    py <= block.y + block.size + 8
+    px >= block.x - pad &&
+    px <= block.x + block.size + pad &&
+    py >= by - pad &&
+    py <= by + block.size + pad
   );
 }
 
@@ -233,7 +235,7 @@ function handleMouseDown(event) {
 
   let target = null;
   if (hitNegative && hitPositive) {
-    target = selectedBlockType === "negative" ? negativeBlock : positiveBlock;
+    target = selectedBlockType === "positive" ? negativeBlock : positiveBlock;
   } else if (hitPositive) {
     target = positiveBlock;
   } else if (hitNegative) {
@@ -984,6 +986,7 @@ function drawPolarityBlock(block, time) {
     Math.sin(time * block.floatSpeed + block.floatPhase) * block.floatAmplitude;
   const bx = block.x;
   const by = block.y + floatOffset;
+  block.renderY = by;
   const s = block.size;
   const cx = bx + s / 2;
   const cy = by + s / 2;
