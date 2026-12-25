@@ -64,7 +64,12 @@ function setState(nextState) {
   const showInstructions = currentState === GAME_STATE.INSTRUCTIONS;
 
   titleScreen.hidden = !showTitle;
+  titleScreen.style.display = showTitle ? "flex" : "none";
+  titleScreen.classList.toggle("active", showTitle);
+
   instructionsScreen.hidden = !showInstructions;
+  instructionsScreen.style.display = showInstructions ? "flex" : "none";
+  instructionsScreen.classList.toggle("active", showInstructions);
 
   if (showTitle) {
     selectedMenuIndex = 0;
