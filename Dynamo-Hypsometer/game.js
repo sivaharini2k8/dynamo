@@ -315,14 +315,30 @@ function handleKeyDown(event) {
       setState(GAME_STATE.TITLE);
     }
   } else if (currentState === GAME_STATE.STARTED) {
-    if (
+    const arrowKey =
       event.key === "ArrowLeft" ||
       event.key === "ArrowRight" ||
       event.key === "ArrowUp" ||
       event.key === "ArrowDown"
-    ) {
+        ? event.key
+        : event.code === "ArrowLeft" ||
+          event.code === "ArrowRight" ||
+          event.code === "ArrowUp" ||
+          event.code === "ArrowDown"
+        ? event.code
+        : null;
+
+    if (arrowKey) {
       event.preventDefault();
-      keysPressed.add(event.key);
+      if (!keysPressed.has(arrowKey) && !isDragging) {
+        const block = getSelectedBlock();
+        if (arrowKey === "ArrowLeft") block.x -= BLOCK_SPEED;
+        if (arrowKey === "ArrowRight") block.x += BLOCK_SPEED;
+        if (arrowKey === "ArrowUp") block.y -= BLOCK_SPEED;
+        if (arrowKey === "ArrowDown") block.y += BLOCK_SPEED;
+        clampBlockToBounds(block);
+      }
+      keysPressed.add(arrowKey);
     } else if (event.code === "Space" || event.key === " ") {
       event.preventDefault();
       if (!event.repeat) {
@@ -333,15 +349,28 @@ function handleKeyDown(event) {
 }
 
 function handleKeyUp(event) {
-  if (
+  const arrowKey =
     event.key === "ArrowLeft" ||
     event.key === "ArrowRight" ||
     event.key === "ArrowUp" ||
     event.key === "ArrowDown"
-  ) {
-    keysPressed.delete(event.key);
+      ? event.key
+      : event.code === "ArrowLeft" ||
+        event.code === "ArrowRight" ||
+        event.code === "ArrowUp" ||
+        event.code === "ArrowDown"
+      ? event.code
+      : null;
+
+  if (arrowKey) {
+    keysPressed.delete(arrowKey);
   }
 }
+
+window.addEventListener("blur", () => {
+  keysPressed.clear();
+  isDragging = false;
+});
 
 window.removeEventListener("keydown", handleKeyDown, true);
 window.addEventListener("keydown", handleKeyDown, true);
