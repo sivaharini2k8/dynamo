@@ -104,7 +104,7 @@ let leftLaneElevation = 0;
 let rightLaneElevation = 0;
 
 // Phase 14 Level 2 dual-lane independent polarity blocks & bridge states
-const LANE_BRIDGE_MAX_DISTANCE = 190;
+const LANE_BRIDGE_MAX_DISTANCE = 260;
 const LEFT_LANE_MIN_X = 84;
 const LEFT_LANE_MAX_X = CANVAS_WIDTH / 2 - 6;
 const RIGHT_LANE_MIN_X = CANVAS_WIDTH / 2 + 6;
@@ -711,32 +711,58 @@ function resolveRectCollision(block, obstacle) {
 function resolveBlockCollisions(activeBlock) {
   let hitAny = false;
 
-  // Solid platforms & central turbine structure
-  solidObstacles.forEach((obs) => {
+  // Solid platforms & central turbine structure (Level 2 uses split lanes without central blocker)
+  const obstaclesToCheck =
+    activeLevel === 2 ? solidPlatforms : solidObstacles;
+  obstaclesToCheck.forEach((obs) => {
     if (resolveRectCollision(activeBlock, obs)) {
       hitAny = true;
       collisionFlashTimer = 12;
     }
   });
 
-  // Other polarity block
-  const otherBlock =
-    activeBlock === positiveBlock ? negativeBlock : positiveBlock;
-  const otherRect = getBlockRect(otherBlock);
-  if (resolveRectCollision(activeBlock, otherRect)) {
-    hitAny = true;
-    blockToBlockTouching = true;
-    collisionFlashTimer = 14;
+  if (activeLevel === 2) {
+    // Check collisions against other Level 2 blocks only
+    let touchingAny = false;
+    level2Blocks.forEach((otherBlock) => {
+      if (otherBlock === activeBlock) return;
+      const otherRect = getBlockRect(otherBlock);
+      if (resolveRectCollision(activeBlock, otherRect)) {
+        hitAny = true;
+        touchingAny = true;
+        collisionFlashTimer = 14;
+      } else {
+        const a = getBlockRect(activeBlock);
+        const expanded = {
+          x: otherRect.x - 2,
+          y: otherRect.y - 2,
+          width: otherRect.width + 4,
+          height: otherRect.height + 4,
+        };
+        if (rectsOverlap(a, expanded)) touchingAny = true;
+      }
+    });
+    blockToBlockTouching = touchingAny;
   } else {
-    // Also detect touching within 2px for visual glow
-    const a = getBlockRect(activeBlock);
-    const expanded = {
-      x: otherRect.x - 2,
-      y: otherRect.y - 2,
-      width: otherRect.width + 4,
-      height: otherRect.height + 4,
-    };
-    blockToBlockTouching = rectsOverlap(a, expanded);
+    // Level 1: other polarity block
+    const otherBlock =
+      activeBlock === positiveBlock ? negativeBlock : positiveBlock;
+    const otherRect = getBlockRect(otherBlock);
+    if (resolveRectCollision(activeBlock, otherRect)) {
+      hitAny = true;
+      blockToBlockTouching = true;
+      collisionFlashTimer = 14;
+    } else {
+      // Also detect touching within 2px for visual glow
+      const a = getBlockRect(activeBlock);
+      const expanded = {
+        x: otherRect.x - 2,
+        y: otherRect.y - 2,
+        width: otherRect.width + 4,
+        height: otherRect.height + 4,
+      };
+      blockToBlockTouching = rectsOverlap(a, expanded);
+    }
   }
 
   // Clamp to canvas chamber boundaries
