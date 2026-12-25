@@ -3,125 +3,443 @@ const ctx = canvas.getContext("2d");
 
 const CANVAS_WIDTH = 900;
 const CANVAS_HEIGHT = 600;
+const WATER_LEVEL = 472;
 
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
 
-function drawBackdrop() {
-  // Deep navy and charcoal turbine-pit gradient
+let animationFrameId = null;
+
+function drawBackdrop(time) {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.0012);
+
+  // Deep navy & charcoal chamber gradient
   const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-  bg.addColorStop(0, "#121c29");
-  bg.addColorStop(0.55, "#0d1520");
-  bg.addColorStop(1, "#080c12");
+  bg.addColorStop(0, "#0d1624");
+  bg.addColorStop(0.45, "#0a1320");
+  bg.addColorStop(0.78, "#07111e");
+  bg.addColorStop(1, "#040a13");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // Subtle radial dynamo glow behind the turbine casing
-  const glow = ctx.createRadialGradient(
+  // Subtle recessed back-wall panel grid
+  ctx.strokeStyle = "rgba(100, 145, 190, 0.06)";
+  ctx.lineWidth = 1;
+  for (let x = 90; x < CANVAS_WIDTH - 90; x += 60) {
+    ctx.beginPath();
+    ctx.moveTo(x, 42);
+    ctx.lineTo(x, WATER_LEVEL);
+    ctx.stroke();
+  }
+  for (let y = 70; y < WATER_LEVEL; y += 54) {
+    ctx.beginPath();
+    ctx.moveTo(80, y);
+    ctx.lineTo(CANVAS_WIDTH - 80, y);
+    ctx.stroke();
+  }
+
+  // Central cyan dynamo glow
+  const coreGlow = ctx.createRadialGradient(
     CANVAS_WIDTH / 2,
-    CANVAS_HEIGHT * 0.48,
-    30,
+    275,
+    24,
     CANVAS_WIDTH / 2,
-    CANVAS_HEIGHT * 0.48,
-    340
+    275,
+    290
   );
-  glow.addColorStop(0, "rgba(48, 152, 255, 0.22)");
-  glow.addColorStop(0.45, "rgba(30, 102, 185, 0.08)");
-  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  coreGlow.addColorStop(0, `rgba(48, 190, 255, ${0.18 + pulse * 0.07})`);
+  coreGlow.addColorStop(0.45, `rgba(22, 110, 195, ${0.09 + pulse * 0.03})`);
+  coreGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = coreGlow;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, WATER_LEVEL + 40);
 }
 
-function drawIndustrialDetails() {
-  // Subtle structural grid
-  ctx.strokeStyle = "rgba(110, 155, 200, 0.05)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= CANVAS_WIDTH; x += 60) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, CANVAS_HEIGHT);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= CANVAS_HEIGHT; y += 60) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(CANVAS_WIDTH, y);
-    ctx.stroke();
-  }
+function drawAtmosphericLighting(time) {
+  const flicker = 0.92 + 0.08 * Math.sin(time * 0.0021);
+  const fixtures = [210, 450, 690];
 
-  // Left and right turbine-pit concrete/steel pillars
-  ctx.fillStyle = "#111924";
-  ctx.fillRect(0, 0, 68, CANVAS_HEIGHT);
-  ctx.fillRect(CANVAS_WIDTH - 68, 0, 68, CANVAS_HEIGHT);
+  fixtures.forEach((fx) => {
+    // Overhead light cone
+    const cone = ctx.createLinearGradient(fx, 42, fx, 340);
+    cone.addColorStop(0, `rgba(110, 210, 255, ${0.14 * flicker})`);
+    cone.addColorStop(0.5, `rgba(60, 160, 235, ${0.045 * flicker})`);
+    cone.addColorStop(1, "rgba(0, 0, 0, 0)");
 
-  ctx.strokeStyle = "#2b3b4f";
-  ctx.lineWidth = 2;
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(fx - 26, 42);
+    ctx.lineTo(fx + 26, 42);
+    ctx.lineTo(fx + 115, 340);
+    ctx.lineTo(fx - 115, 340);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fixture lamp bar
+    ctx.fillStyle = "#1c2838";
+    ctx.fillRect(fx - 28, 36, 56, 10);
+    ctx.fillStyle = `rgba(145, 230, 255, ${0.85 * flicker})`;
+    ctx.fillRect(fx - 22, 43, 44, 3);
+  });
+}
+
+function drawTurbineMachinery(time) {
+  const cx = CANVAS_WIDTH / 2;
+  const cy = 278;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.0018);
+
+  // Heavy horizontal drive shaft housing
+  const shaftGrad = ctx.createLinearGradient(0, cy - 34, 0, cy + 34);
+  shaftGrad.addColorStop(0, "#354659");
+  shaftGrad.addColorStop(0.45, "#233040");
+  shaftGrad.addColorStop(1, "#121a24");
+  ctx.fillStyle = shaftGrad;
+  ctx.fillRect(100, cy - 30, CANVAS_WIDTH - 200, 60);
+
+  ctx.strokeStyle = "#4d637d";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(100, cy - 30, CANVAS_WIDTH - 200, 60);
+
+  // Vertical stator support column beneath turbine
+  const colGrad = ctx.createLinearGradient(cx - 72, 0, cx + 72, 0);
+  colGrad.addColorStop(0, "#141d29");
+  colGrad.addColorStop(0.5, "#263547");
+  colGrad.addColorStop(1, "#141d29");
+  ctx.fillStyle = colGrad;
+  ctx.fillRect(cx - 64, cy + 120, 128, WATER_LEVEL - (cy + 110));
+
+  // Outer turbine casing ring
   ctx.beginPath();
-  ctx.moveTo(68, 0);
-  ctx.lineTo(68, CANVAS_HEIGHT);
-  ctx.moveTo(CANVAS_WIDTH - 68, 0);
-  ctx.lineTo(CANVAS_WIDTH - 68, CANVAS_HEIGHT);
+  ctx.arc(cx, cy, 168, 0, Math.PI * 2);
+  const outerRingGrad = ctx.createRadialGradient(cx, cy, 120, cx, cy, 172);
+  outerRingGrad.addColorStop(0, "#182331");
+  outerRingGrad.addColorStop(0.65, "#2b3b4e");
+  outerRingGrad.addColorStop(1, "#141d28");
+  ctx.fillStyle = outerRingGrad;
+  ctx.fill();
+  ctx.strokeStyle = "#4c647e";
+  ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Horizontal steel beams / rivets along pillars
-  ctx.fillStyle = "#3b4f66";
-  for (let y = 40; y < CANVAS_HEIGHT; y += 80) {
-    ctx.fillRect(10, y, 48, 3);
-    ctx.fillRect(CANVAS_WIDTH - 58, y, 48, 3);
+  // Inner recessed turbine pit
+  ctx.beginPath();
+  ctx.arc(cx, cy, 132, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a111a";
+  ctx.fill();
+  ctx.strokeStyle = `rgba(62, 190, 255, ${0.32 + pulse * 0.16})`;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Slowly rotating turbine rotor blades
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(time * 0.00035);
+
+  const bladeCount = 12;
+  for (let i = 0; i < bladeCount; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI * 2) / bladeCount);
+
+    const bladeGrad = ctx.createLinearGradient(0, -18, 0, 18);
+    bladeGrad.addColorStop(0, "#3e536b");
+    bladeGrad.addColorStop(0.5, "#263648");
+    bladeGrad.addColorStop(1, "#18222e");
+    ctx.fillStyle = bladeGrad;
+
+    ctx.beginPath();
+    ctx.moveTo(34, -10);
+    ctx.lineTo(124, -16);
+    ctx.lineTo(126, 8);
+    ctx.lineTo(34, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(110, 175, 220, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Center dynamo hub
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+  const hubGrad = ctx.createRadialGradient(cx - 10, cy - 10, 6, cx, cy, 44);
+  hubGrad.addColorStop(0, "#4c647f");
+  hubGrad.addColorStop(0.6, "#243344");
+  hubGrad.addColorStop(1, "#121a24");
+  ctx.fillStyle = hubGrad;
+  ctx.fill();
+  ctx.strokeStyle = "#6282a3";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Glowing core ring on hub
+  ctx.beginPath();
+  ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(65, 205, 255, ${0.42 + pulse * 0.25})`;
+  ctx.fill();
+  ctx.strokeStyle = "#a8e6ff";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Bolts around outer casing
+  ctx.fillStyle = "#5c748f";
+  for (let i = 0; i < 16; i++) {
+    const angle = (i * Math.PI * 2) / 16;
+    const bx = cx + Math.cos(angle) * 150;
+    const by = cy + Math.sin(angle) * 150;
+    ctx.beginPath();
+    ctx.arc(bx, by, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPipesAndCables() {
+  // Vertical heavy intake pipes on left & right inner walls
+  const drawVerticalPipe = (x, width) => {
+    const grad = ctx.createLinearGradient(x, 0, x + width, 0);
+    grad.addColorStop(0, "#18222e");
+    grad.addColorStop(0.35, "#3b4f66");
+    grad.addColorStop(0.7, "#243242");
+    grad.addColorStop(1, "#111822");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, 42, width, WATER_LEVEL - 22);
+
+    // Pipe flanges
+    ctx.fillStyle = "#2c3d50";
+    ctx.strokeStyle = "#506780";
+    ctx.lineWidth = 1;
+    for (let y = 96; y < WATER_LEVEL; y += 92) {
+      ctx.fillRect(x - 4, y, width + 8, 10);
+      ctx.strokeRect(x - 4, y, width + 8, 10);
+    }
+  };
+
+  drawVerticalPipe(98, 28);
+  drawVerticalPipe(138, 16);
+  drawVerticalPipe(CANVAS_WIDTH - 126, 28);
+  drawVerticalPipe(CANVAS_WIDTH - 154, 16);
+
+  // Overhead horizontal conduit pipe
+  const hPipe = ctx.createLinearGradient(0, 62, 0, 82);
+  hPipe.addColorStop(0, "#3b5066");
+  hPipe.addColorStop(0.5, "#233242");
+  hPipe.addColorStop(1, "#121a24");
+  ctx.fillStyle = hPipe;
+  ctx.fillRect(76, 62, CANVAS_WIDTH - 152, 20);
+  ctx.strokeStyle = "#48607a";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(76, 62, CANVAS_WIDTH - 152, 20);
+
+  // Hanging power cables (subtle arcs)
+  ctx.strokeStyle = "#111924";
+  ctx.lineWidth = 3;
+  const drawCable = (x1, y1, cx, cy, x2, y2) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.stroke();
+  };
+
+  drawCable(80, 92, 210, 148, 340, 84);
+  drawCable(560, 84, 690, 148, 820, 92);
+  drawCable(80, 102, 210, 164, 340, 90);
+}
+
+function drawWallsAndPlatforms(time) {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.0025);
+
+  // Left and right tall industrial walls
+  const leftWall = ctx.createLinearGradient(0, 0, 82, 0);
+  leftWall.addColorStop(0, "#0d131c");
+  leftWall.addColorStop(0.75, "#1a2432");
+  leftWall.addColorStop(1, "#2a394c");
+  ctx.fillStyle = leftWall;
+  ctx.fillRect(0, 0, 82, CANVAS_HEIGHT);
+
+  const rightWall = ctx.createLinearGradient(CANVAS_WIDTH - 82, 0, CANVAS_WIDTH, 0);
+  rightWall.addColorStop(0, "#2a394c");
+  rightWall.addColorStop(0.25, "#1a2432");
+  rightWall.addColorStop(1, "#0d131c");
+  ctx.fillStyle = rightWall;
+  ctx.fillRect(CANVAS_WIDTH - 82, 0, 82, CANVAS_HEIGHT);
+
+  // Structural wall ribs & rivets
+  for (let y = 48; y < CANVAS_HEIGHT; y += 72) {
+    ctx.fillStyle = "#243242";
+    ctx.fillRect(12, y, 58, 10);
+    ctx.fillRect(CANVAS_WIDTH - 70, y, 58, 10);
+
+    ctx.fillStyle = "#485f78";
+    ctx.fillRect(14, y + 1, 54, 2);
+    ctx.fillRect(CANVAS_WIDTH - 68, y + 1, 54, 2);
   }
 
-  // Subtle recessed turbine casing rings in the center
-  const cx = CANVAS_WIDTH / 2;
-  const cy = CANVAS_HEIGHT * 0.5;
-  const ringRadii = [210, 165, 118];
-
-  ringRadii.forEach((radius, index) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle =
-      index === 1
-        ? "rgba(70, 175, 255, 0.2)"
-        : "rgba(95, 125, 155, 0.14)";
-    ctx.lineWidth = index === 0 ? 4 : 2;
-    ctx.stroke();
+  // Subtle vertical indicator lights on the walls
+  const lightPositions = [180, 320, 440];
+  lightPositions.forEach((ly, i) => {
+    const glowAlpha = i === 1 ? 0.5 + pulse * 0.45 : 0.65;
+    ctx.fillStyle = `rgba(60, 200, 255, ${glowAlpha})`;
+    ctx.fillRect(68, ly, 4, 18);
+    ctx.fillRect(CANVAS_WIDTH - 72, ly, 4, 18);
   });
 
-  // Top and bottom industrial catwalk bands
-  ctx.fillStyle = "rgba(20, 30, 44, 0.85)";
-  ctx.fillRect(68, 0, CANVAS_WIDTH - 136, 42);
-  ctx.fillRect(68, CANVAS_HEIGHT - 36, CANVAS_WIDTH - 136, 36);
+  // Metallic catwalk platforms with truss supports
+  const drawPlatform = (x, y, w) => {
+    const pGrad = ctx.createLinearGradient(0, y, 0, y + 16);
+    pGrad.addColorStop(0, "#465d75");
+    pGrad.addColorStop(0.35, "#2b3b4e");
+    pGrad.addColorStop(1, "#16202c");
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(x, y, w, 16);
 
-  ctx.strokeStyle = "rgba(70, 165, 255, 0.28)";
-  ctx.lineWidth = 1;
+    ctx.strokeStyle = "#6282a3";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 0.5);
+    ctx.lineTo(x + w, y + 0.5);
+    ctx.stroke();
+
+    // Cross-bracing under platform
+    ctx.strokeStyle = "rgba(72, 96, 122, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let bx = x + 6; bx < x + w - 12; bx += 28) {
+      ctx.moveTo(bx, y + 16);
+      ctx.lineTo(bx + 14, y + 28);
+      ctx.lineTo(bx + 28, y + 16);
+    }
+    ctx.stroke();
+
+    // Railing
+    ctx.strokeStyle = "rgba(110, 145, 180, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 22);
+    ctx.lineTo(x + w, y - 22);
+    for (let rx = x; rx <= x + w; rx += 32) {
+      ctx.moveTo(rx, y);
+      ctx.lineTo(rx, y - 22);
+    }
+    ctx.stroke();
+  };
+
+  drawPlatform(82, 224, 152);
+  drawPlatform(CANVAS_WIDTH - 234, 224, 152);
+  drawPlatform(82, 378, 186);
+  drawPlatform(CANVAS_WIDTH - 268, 378, 186);
+
+  // Top ceiling girder
+  const ceilingGrad = ctx.createLinearGradient(0, 0, 0, 42);
+  ceilingGrad.addColorStop(0, "#101722");
+  ceilingGrad.addColorStop(1, "#223040");
+  ctx.fillStyle = ceilingGrad;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, 42);
+
+  ctx.strokeStyle = "#48617d";
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(68, 42);
-  ctx.lineTo(CANVAS_WIDTH - 68, 42);
-  ctx.moveTo(68, CANVAS_HEIGHT - 36);
-  ctx.lineTo(CANVAS_WIDTH - 68, CANVAS_HEIGHT - 36);
+  ctx.moveTo(0, 42);
+  ctx.lineTo(CANVAS_WIDTH, 42);
   ctx.stroke();
+}
+
+function drawWaterChannel(time) {
+  const t = time * 0.0016;
+
+  // Deep blue water gradient
+  const waterGrad = ctx.createLinearGradient(0, WATER_LEVEL, 0, CANVAS_HEIGHT);
+  waterGrad.addColorStop(0, "rgba(28, 125, 195, 0.92)");
+  waterGrad.addColorStop(0.28, "rgba(14, 72, 132, 0.95)");
+  waterGrad.addColorStop(0.7, "rgba(8, 38, 82, 0.98)");
+  waterGrad.addColorStop(1, "rgba(4, 18, 42, 1)");
+
+  // Animated water surface contour
+  ctx.beginPath();
+  ctx.moveTo(0, CANVAS_HEIGHT);
+  for (let x = 0; x <= CANVAS_WIDTH; x += 15) {
+    const waveY =
+      WATER_LEVEL +
+      Math.sin(x * 0.018 + t * 2.1) * 3.5 +
+      Math.cos(x * 0.033 - t * 1.4) * 2;
+    ctx.lineTo(x, waveY);
+  }
+  ctx.lineTo(CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.closePath();
+  ctx.fillStyle = waterGrad;
+  ctx.fill();
+
+  // Glowing cyan surface rim
+  ctx.beginPath();
+  for (let x = 0; x <= CANVAS_WIDTH; x += 15) {
+    const waveY =
+      WATER_LEVEL +
+      Math.sin(x * 0.018 + t * 2.1) * 3.5 +
+      Math.cos(x * 0.033 - t * 1.4) * 2;
+    if (x === 0) ctx.moveTo(x, waveY);
+    else ctx.lineTo(x, waveY);
+  }
+  ctx.strokeStyle = "rgba(110, 225, 255, 0.72)";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Shimmering blue reflections inside the water channel
+  for (let i = 0; i < 9; i++) {
+    const ry = WATER_LEVEL + 18 + i * 12;
+    const width = 95 + (i % 3) * 55;
+    const offset = Math.sin(t * 1.3 + i * 0.9) * 26;
+    const alpha = Math.max(0.05, 0.24 - i * 0.022);
+
+    ctx.fillStyle = `rgba(95, 215, 255, ${alpha})`;
+    ctx.fillRect(CANVAS_WIDTH / 2 - width / 2 + offset, ry, width, 2);
+  }
+
+  // Secondary ambient ripples near the walls
+  ctx.fillStyle = "rgba(75, 195, 255, 0.14)";
+  for (let i = 0; i < 4; i++) {
+    const ry = WATER_LEVEL + 26 + i * 24;
+    const shift = Math.cos(t * 1.5 + i) * 14;
+    ctx.fillRect(110 + shift, ry, 86, 2);
+    ctx.fillRect(CANVAS_WIDTH - 196 - shift, ry, 86, 2);
+  }
 }
 
 function drawFrameAndLabel() {
   // Subtle inner metallic border
-  ctx.strokeStyle = "#3d536b";
+  ctx.strokeStyle = "#3f5772";
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, CANVAS_WIDTH - 2, CANVAS_HEIGHT - 2);
 
   // Small title label
   ctx.save();
   ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillStyle = "rgba(180, 218, 255, 0.85)";
+  ctx.fillStyle = "rgba(195, 232, 255, 0.9)";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.fillText("DYNAMO HYPSOMETER", 86, 21);
+  ctx.fillText("DYNAMO HYPSOMETER", 92, 21);
+
+  // Subtle status indicator dot next to label
+  ctx.beginPath();
+  ctx.arc(80, 21, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#52d1ff";
+  ctx.fill();
   ctx.restore();
 }
 
-function render() {
+function render(time = 0) {
   ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-  drawBackdrop();
-  drawIndustrialDetails();
+  drawBackdrop(time);
+  drawTurbineMachinery(time);
+  drawPipesAndCables();
+  drawAtmosphericLighting(time);
+  drawWallsAndPlatforms(time);
+  drawWaterChannel(time);
   drawFrameAndLabel();
+}
+
+function animate(time) {
+  render(time);
+  animationFrameId = window.requestAnimationFrame(animate);
 }
 
 function handleResize() {
@@ -129,8 +447,8 @@ function handleResize() {
     canvas.width = CANVAS_WIDTH;
     canvas.height = CANVAS_HEIGHT;
   }
-  render();
+  render(performance.now());
 }
 
 window.addEventListener("resize", handleResize);
-render();
+animationFrameId = window.requestAnimationFrame(animate);
