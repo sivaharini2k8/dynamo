@@ -25,6 +25,15 @@ let selectedMenuIndex = 0;
 const titleButtons = [startBtn, instructionsBtn];
 let animationFrameId = null;
 
+// Phase 7 input & movement state
+const BLOCK_SPEED = 4.5;
+let selectedBlockType = "positive";
+let switchFlashTimer = 0;
+const keysPressed = new Set();
+let isDragging = false;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
+
 // Ambient glowing particles floating inside the turbine chamber
 const particles = Array.from({ length: 28 }, (_, i) => ({
   x: 95 + ((i * 73) % (CANVAS_WIDTH - 190)),
@@ -95,6 +104,12 @@ function updateMenuSelection() {
 function setState(nextState) {
   currentState = nextState;
 
+  if (currentState !== GAME_STATE.STARTED) {
+    keysPressed.clear();
+    isDragging = false;
+    canvas.style.cursor = "default";
+  }
+
   const showTitle = currentState === GAME_STATE.TITLE;
   const showInstructions = currentState === GAME_STATE.INSTRUCTIONS;
 
@@ -139,6 +154,130 @@ titleButtons.forEach((btn, idx) => {
   });
 });
 
+function getSelectedBlock() {
+  return selectedBlockType === "positive" ? positiveBlock : negativeBlock;
+}
+
+function switchSelectedBlock() {
+  selectedBlockType =
+    selectedBlockType === "positive" ? "negative" : "positive";
+  switchFlashTimer = 18;
+}
+
+function clampBlockToBounds(block) {
+  const minX = 84;
+  const maxX = CANVAS_WIDTH - 84 - block.size;
+  const minY = 46;
+  const maxY = WATER_LEVEL - block.size - 2;
+
+  block.x = Math.max(minX, Math.min(maxX, block.x));
+  block.y = Math.max(minY, Math.min(maxY, block.y));
+}
+
+function updateSelectedBlockMovement() {
+  if (currentState !== GAME_STATE.STARTED) return;
+
+  if (switchFlashTimer > 0) {
+    switchFlashTimer -= 1;
+  }
+
+  if (isDragging) return;
+
+  const block = getSelectedBlock();
+  let dx = 0;
+  let dy = 0;
+
+  if (keysPressed.has("ArrowLeft")) dx -= 1;
+  if (keysPressed.has("ArrowRight")) dx += 1;
+  if (keysPressed.has("ArrowUp")) dy -= 1;
+  if (keysPressed.has("ArrowDown")) dy += 1;
+
+  if (dx !== 0 && dy !== 0) {
+    const inv = 1 / Math.SQRT2;
+    dx *= inv;
+    dy *= inv;
+  }
+
+  if (dx !== 0 || dy !== 0) {
+    block.x += dx * BLOCK_SPEED;
+    block.y += dy * BLOCK_SPEED;
+    clampBlockToBounds(block);
+  }
+}
+
+function getCanvasPointerPos(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = CANVAS_WIDTH / rect.width;
+  const scaleY = CANVAS_HEIGHT / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  };
+}
+
+function isPointInBlock(px, py, block) {
+  return (
+    px >= block.x &&
+    px <= block.x + block.size &&
+    py >= block.y - 8 &&
+    py <= block.y + block.size + 8
+  );
+}
+
+function handleMouseDown(event) {
+  if (currentState !== GAME_STATE.STARTED || event.button !== 0) return;
+
+  const pos = getCanvasPointerPos(event);
+  const hitNegative = isPointInBlock(pos.x, pos.y, negativeBlock);
+  const hitPositive = isPointInBlock(pos.x, pos.y, positiveBlock);
+
+  let target = null;
+  if (hitNegative && hitPositive) {
+    target = selectedBlockType === "negative" ? negativeBlock : positiveBlock;
+  } else if (hitPositive) {
+    target = positiveBlock;
+  } else if (hitNegative) {
+    target = negativeBlock;
+  }
+
+  if (target) {
+    if (selectedBlockType !== target.type) {
+      selectedBlockType = target.type;
+      switchFlashTimer = 14;
+    }
+    isDragging = true;
+    dragOffsetX = pos.x - target.x;
+    dragOffsetY = pos.y - target.y;
+    canvas.style.cursor = "grabbing";
+  }
+}
+
+function handleMouseMove(event) {
+  if (currentState !== GAME_STATE.STARTED) return;
+
+  const pos = getCanvasPointerPos(event);
+
+  if (isDragging) {
+    const block = getSelectedBlock();
+    block.x = pos.x - dragOffsetX;
+    block.y = pos.y - dragOffsetY;
+    clampBlockToBounds(block);
+    return;
+  }
+
+  const hoveringBlock =
+    isPointInBlock(pos.x, pos.y, positiveBlock) ||
+    isPointInBlock(pos.x, pos.y, negativeBlock);
+  canvas.style.cursor = hoveringBlock ? "grab" : "default";
+}
+
+function handleMouseUp() {
+  if (isDragging) {
+    isDragging = false;
+    canvas.style.cursor = "grab";
+  }
+}
+
 function handleKeyDown(event) {
   const isEscape =
     event.key === "Escape" || event.key === "Esc" || event.code === "Escape";
@@ -175,11 +314,43 @@ function handleKeyDown(event) {
       event.preventDefault();
       setState(GAME_STATE.TITLE);
     }
+  } else if (currentState === GAME_STATE.STARTED) {
+    if (
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowRight" ||
+      event.key === "ArrowUp" ||
+      event.key === "ArrowDown"
+    ) {
+      event.preventDefault();
+      keysPressed.add(event.key);
+    } else if (event.code === "Space" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) {
+        switchSelectedBlock();
+      }
+    }
+  }
+}
+
+function handleKeyUp(event) {
+  if (
+    event.key === "ArrowLeft" ||
+    event.key === "ArrowRight" ||
+    event.key === "ArrowUp" ||
+    event.key === "ArrowDown"
+  ) {
+    keysPressed.delete(event.key);
   }
 }
 
 window.removeEventListener("keydown", handleKeyDown, true);
 window.addEventListener("keydown", handleKeyDown, true);
+window.removeEventListener("keyup", handleKeyUp, true);
+window.addEventListener("keyup", handleKeyUp, true);
+
+canvas.addEventListener("mousedown", handleMouseDown);
+window.addEventListener("mousemove", handleMouseMove);
+window.addEventListener("mouseup", handleMouseUp);
 
 function drawBackdrop(time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.0012);
@@ -871,6 +1042,41 @@ function drawPolarityBlock(block, time) {
     ctx.fill();
   });
 
+  // Glowing selection outline & corner brackets when active
+  if (currentState === GAME_STATE.STARTED && selectedBlockType === block.type) {
+    const flashBoost = switchFlashTimer > 0 ? switchFlashTimer / 18 : 0;
+    const pad = 6 + flashBoost * 4;
+    const bLen = 12;
+
+    ctx.strokeStyle =
+      block.type === "positive"
+        ? `rgba(140, 238, 255, ${0.85 + flashBoost * 0.15})`
+        : `rgba(255, 190, 145, ${0.85 + flashBoost * 0.15})`;
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = block.primaryColor;
+    ctx.shadowBlur = 14 + flashBoost * 10;
+
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(bx - pad, by - pad + bLen);
+    ctx.lineTo(bx - pad, by - pad);
+    ctx.lineTo(bx - pad + bLen, by - pad);
+    // Top-right
+    ctx.moveTo(bx + s + pad - bLen, by - pad);
+    ctx.lineTo(bx + s + pad, by - pad);
+    ctx.lineTo(bx + s + pad, by - pad + bLen);
+    // Bottom-right
+    ctx.moveTo(bx + s + pad, by + s + pad - bLen);
+    ctx.lineTo(bx + s + pad, by + s + pad);
+    ctx.lineTo(bx + s + pad - bLen, by + s + pad);
+    // Bottom-left
+    ctx.moveTo(bx - pad + bLen, by + s + pad);
+    ctx.lineTo(bx - pad, by + s + pad);
+    ctx.lineTo(bx - pad, by + s + pad - bLen);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
   // Glowing polarity symbol (+ or −)
   ctx.fillStyle = block.symbolColor;
   ctx.shadowColor = block.primaryColor;
@@ -924,24 +1130,31 @@ function drawFrameAndLabel() {
   ctx.fill();
 
   if (currentState === GAME_STATE.STARTED) {
+    // Selected polarity HUD in top center
+    const isPos = selectedBlockType === "positive";
+    ctx.textAlign = "center";
+    ctx.font = '700 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillStyle = isPos ? "#70dbff" : "#ff9a68";
+    ctx.fillText(
+      `SELECTED: ${isPos ? "POSITIVE (+)" : "NEGATIVE (\u2212)"}`,
+      CANVAS_WIDTH / 2,
+      21
+    );
+
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(155, 212, 245, 0.78)";
     ctx.font = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.fillText("ESC: TITLE MENU", CANVAS_WIDTH - 90, 21);
 
+    // Subtle bottom controls hint bar inside the water channel edge
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(18, 34, 54, 0.82)";
-    ctx.strokeStyle = "rgba(85, 195, 255, 0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(CANVAS_WIDTH / 2 - 190, CANVAS_HEIGHT / 2 - 36, 380, 72);
-    ctx.strokeRect(CANVAS_WIDTH / 2 - 190, CANVAS_HEIGHT / 2 - 36, 380, 72);
-
-    ctx.fillStyle = "#eaf7ff";
-    ctx.font = '700 18px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillText("SYSTEM READY", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 8);
-    ctx.fillStyle = "#7dd8ff";
-    ctx.font = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillText("Press ESC to return to title screen", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 16);
+    ctx.fillStyle = "rgba(185, 224, 248, 0.75)";
+    ctx.font = '500 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText(
+      "ARROWS / DRAG: MOVE  \u2022  SPACE: SWITCH BLOCK  \u2022  ESC: TITLE",
+      CANVAS_WIDTH / 2,
+      CANVAS_HEIGHT - 16
+    );
   }
   ctx.restore();
 }
@@ -961,6 +1174,7 @@ function render(time = 0) {
 }
 
 function animate(time) {
+  updateSelectedBlockMovement();
   render(time);
   animationFrameId = window.requestAnimationFrame(animate);
 }
