@@ -34,6 +34,28 @@ let isDragging = false;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
 
+// Phase 8 collision state & solid obstacles
+let collisionDetected = false;
+let blockToBlockTouching = false;
+let collisionFlashTimer = 0;
+
+const solidPlatforms = [
+  { x: 82, y: 224, width: 152, height: 16, kind: "platform" },
+  { x: CANVAS_WIDTH - 234, y: 224, width: 152, height: 16, kind: "platform" },
+  { x: 82, y: 378, width: 186, height: 16, kind: "platform" },
+  { x: CANVAS_WIDTH - 268, y: 378, width: 186, height: 16, kind: "platform" },
+];
+
+const turbineObstacle = {
+  x: CANVAS_WIDTH / 2 - 96,
+  y: 278 - 96,
+  width: 192,
+  height: 192,
+  kind: "turbine",
+};
+
+const solidObstacles = [...solidPlatforms, turbineObstacle];
+
 // Ambient glowing particles floating inside the turbine chamber
 const particles = Array.from({ length: 28 }, (_, i) => ({
   x: 95 + ((i * 73) % (CANVAS_WIDTH - 190)),
@@ -174,35 +196,132 @@ function clampBlockToBounds(block) {
   block.y = Math.max(minY, Math.min(maxY, block.y));
 }
 
+function getBlockRect(block) {
+  return {
+    x: block.x,
+    y: block.y,
+    width: block.size,
+    height: block.size,
+  };
+}
+
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function resolveRectCollision(block, obstacle) {
+  const rect = getBlockRect(block);
+  if (!rectsOverlap(rect, obstacle)) return false;
+
+  const overlapLeft = rect.x + rect.width - obstacle.x;
+  const overlapRight = obstacle.x + obstacle.width - rect.x;
+  const overlapTop = rect.y + rect.height - obstacle.y;
+  const overlapBottom = obstacle.y + obstacle.height - rect.y;
+
+  const minOverlapX = Math.min(overlapLeft, overlapRight);
+  const minOverlapY = Math.min(overlapTop, overlapBottom);
+
+  if (minOverlapX < minOverlapY) {
+    if (overlapLeft < overlapRight) {
+      block.x = obstacle.x - block.size;
+    } else {
+      block.x = obstacle.x + obstacle.width;
+    }
+  } else {
+    if (overlapTop < overlapBottom) {
+      block.y = obstacle.y - block.size;
+    } else {
+      block.y = obstacle.y + obstacle.height;
+    }
+  }
+  return true;
+}
+
+function resolveBlockCollisions(activeBlock) {
+  let hitAny = false;
+
+  // Solid platforms & central turbine structure
+  solidObstacles.forEach((obs) => {
+    if (resolveRectCollision(activeBlock, obs)) {
+      hitAny = true;
+      collisionFlashTimer = 12;
+    }
+  });
+
+  // Other polarity block
+  const otherBlock =
+    activeBlock === positiveBlock ? negativeBlock : positiveBlock;
+  const otherRect = getBlockRect(otherBlock);
+  if (resolveRectCollision(activeBlock, otherRect)) {
+    hitAny = true;
+    blockToBlockTouching = true;
+    collisionFlashTimer = 14;
+  } else {
+    // Also detect touching within 2px for visual glow
+    const a = getBlockRect(activeBlock);
+    const expanded = {
+      x: otherRect.x - 2,
+      y: otherRect.y - 2,
+      width: otherRect.width + 4,
+      height: otherRect.height + 4,
+    };
+    blockToBlockTouching = rectsOverlap(a, expanded);
+  }
+
+  // Clamp to canvas chamber boundaries
+  const beforeX = activeBlock.x;
+  const beforeY = activeBlock.y;
+  clampBlockToBounds(activeBlock);
+  if (activeBlock.x !== beforeX || activeBlock.y !== beforeY) {
+    hitAny = true;
+  }
+
+  if (hitAny || blockToBlockTouching) {
+    collisionDetected = true;
+  }
+}
+
 function updateSelectedBlockMovement() {
   if (currentState !== GAME_STATE.STARTED) return;
 
   if (switchFlashTimer > 0) {
     switchFlashTimer -= 1;
   }
+  if (collisionFlashTimer > 0) {
+    collisionFlashTimer -= 1;
+  }
 
-  if (isDragging) return;
+  collisionDetected = false;
 
   const block = getSelectedBlock();
-  let dx = 0;
-  let dy = 0;
 
-  if (keysPressed.has("ArrowLeft")) dx -= 1;
-  if (keysPressed.has("ArrowRight")) dx += 1;
-  if (keysPressed.has("ArrowUp")) dy -= 1;
-  if (keysPressed.has("ArrowDown")) dy += 1;
+  if (!isDragging) {
+    let dx = 0;
+    let dy = 0;
 
-  if (dx !== 0 && dy !== 0) {
-    const inv = 1 / Math.SQRT2;
-    dx *= inv;
-    dy *= inv;
+    if (keysPressed.has("ArrowLeft")) dx -= 1;
+    if (keysPressed.has("ArrowRight")) dx += 1;
+    if (keysPressed.has("ArrowUp")) dy -= 1;
+    if (keysPressed.has("ArrowDown")) dy += 1;
+
+    if (dx !== 0 && dy !== 0) {
+      const inv = 1 / Math.SQRT2;
+      dx *= inv;
+      dy *= inv;
+    }
+
+    if (dx !== 0 || dy !== 0) {
+      block.x += dx * BLOCK_SPEED;
+      block.y += dy * BLOCK_SPEED;
+    }
   }
 
-  if (dx !== 0 || dy !== 0) {
-    block.x += dx * BLOCK_SPEED;
-    block.y += dy * BLOCK_SPEED;
-    clampBlockToBounds(block);
-  }
+  resolveBlockCollisions(block);
 }
 
 function getCanvasPointerPos(event) {
@@ -263,7 +382,7 @@ function handleMouseMove(event) {
     const block = getSelectedBlock();
     block.x = pos.x - dragOffsetX;
     block.y = pos.y - dragOffsetY;
-    clampBlockToBounds(block);
+    resolveBlockCollisions(block);
     return;
   }
 
@@ -1123,6 +1242,25 @@ function drawPolarityBlock(block, time) {
 }
 
 function drawPolarityBlocks(time) {
+  // Subtle contact glow when positive and negative blocks touch
+  if (currentState === GAME_STATE.STARTED && blockToBlockTouching) {
+    const px = positiveBlock.x + positiveBlock.size / 2;
+    const py = (positiveBlock.renderY ?? positiveBlock.y) + positiveBlock.size / 2;
+    const nx = negativeBlock.x + negativeBlock.size / 2;
+    const ny = (negativeBlock.renderY ?? negativeBlock.y) + negativeBlock.size / 2;
+    const midX = (px + nx) / 2;
+    const midY = (py + ny) / 2;
+
+    const glow = ctx.createRadialGradient(midX, midY, 4, midX, midY, 54);
+    glow.addColorStop(0, "rgba(210, 245, 255, 0.72)");
+    glow.addColorStop(0.45, "rgba(95, 200, 255, 0.35)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(midX, midY, 54, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   drawPolarityBlock(positiveBlock, time);
   drawPolarityBlock(negativeBlock, time);
 }
@@ -1187,6 +1325,16 @@ function drawFrameAndLabel() {
       CANVAS_WIDTH / 2,
       CANVAS_HEIGHT - 16
     );
+
+    // Small collision indicator when touching a block or solid surface
+    if (collisionDetected || collisionFlashTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 195, 90, 0.92)";
+      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText("COLLISION DETECTED", CANVAS_WIDTH / 2, 58);
+      ctx.restore();
+    }
   }
   ctx.restore();
 }
