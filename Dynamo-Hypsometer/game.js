@@ -12,6 +12,7 @@ const playLevelBtn = document.getElementById("playLevelBtn");
 const levelBackBtn = document.getElementById("levelBackBtn");
 const continueBtn = document.getElementById("continueBtn");
 const replayLevelBtn = document.getElementById("replayLevelBtn");
+const mainMenuBtn = document.getElementById("mainMenuBtn");
 const completedElevationText = document.getElementById("completedElevationText");
 
 const CANVAS_WIDTH = 900;
@@ -65,7 +66,13 @@ const bridgeParticles = Array.from({ length: 12 }, (_, i) => ({
 }));
 
 // Phase 10 Level 1 guided starter stage state
+const LEVEL2_UNLOCK_KEY = "dynamoHypsometerLevel2Unlocked";
 let level2Unlocked = false;
+try {
+  level2Unlocked = window.localStorage.getItem(LEVEL2_UNLOCK_KEY) === "true";
+} catch (err) {
+  level2Unlocked = false;
+}
 let hasSelectedPositive = false;
 let hasSelectedNegative = false;
 let hasMovedPositive = false;
@@ -74,6 +81,15 @@ let elevationProgress = 0; // 0 to 1
 let elevationMeters = 0;
 let levelCompleteTimer = 0;
 let level1Complete = false;
+
+const celebrationParticles = Array.from({ length: 32 }, (_, i) => ({
+  x: 160 + ((i * 53) % (CANVAS_WIDTH - 320)),
+  y: 120 + ((i * 41) % 340),
+  vx: Math.cos(i * 1.1) * (0.8 + (i % 3) * 0.4),
+  vy: -0.6 - (i % 4) * 0.35,
+  radius: 2 + (i % 3) * 1.1,
+  color: i % 3 === 0 ? "#6effc4" : i % 3 === 1 ? "#62e2ff" : "#ffb066",
+}));
 
 const START_PLATFORM_Y = 378;
 const ELEVATION_TARGET = {
@@ -240,7 +256,7 @@ function setState(nextState) {
   } else if (showLevelIntro) {
     playLevelBtn.focus();
   } else if (showLevelComplete) {
-    completedElevationText.textContent = `ELEVATION: ${ELEVATION_TARGET.targetMeters.toFixed(1)} m / ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`;
+    completedElevationText.textContent = `Elevation Target: ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`;
     continueBtn.focus();
   } else {
     startBtn.blur();
@@ -250,6 +266,7 @@ function setState(nextState) {
     levelBackBtn.blur();
     continueBtn.blur();
     replayLevelBtn.blur();
+    if (mainMenuBtn) mainMenuBtn.blur();
   }
 
   updateMenuSelection();
@@ -284,6 +301,12 @@ replayLevelBtn.addEventListener("click", () => {
   resetLevel1();
   setState(GAME_STATE.STARTED);
 });
+
+if (mainMenuBtn) {
+  mainMenuBtn.addEventListener("click", () => {
+    setState(GAME_STATE.TITLE);
+  });
+}
 
 titleButtons.forEach((btn, idx) => {
   btn.addEventListener("mouseenter", () => {
@@ -472,12 +495,25 @@ function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function triggerLevel1Complete() {
+  if (level1Complete) return;
+  level1Complete = true;
+  elevationProgress = 1;
+  elevationMeters = ELEVATION_TARGET.targetMeters;
+  level2Unlocked = true;
+  try {
+    window.localStorage.setItem(LEVEL2_UNLOCK_KEY, "true");
+  } catch (err) {
+    // Ignore storage errors in restricted contexts
+  }
+  setState(GAME_STATE.LEVEL_COMPLETE);
+}
+
 function updateLevel1Elevation() {
   if (level1Complete) return;
 
   const p = getBlockCenter(positiveBlock, false);
   const n = getBlockCenter(negativeBlock, false);
-  const targetCx = ELEVATION_TARGET.x + ELEVATION_TARGET.width / 2;
   const targetCy = ELEVATION_TARGET.y + ELEVATION_TARGET.height / 2;
 
   const highestY = Math.min(p.y, n.y);
@@ -485,18 +521,16 @@ function updateLevel1Elevation() {
   elevationProgress = Math.max(0, Math.min(1, rawProgress));
   elevationMeters = elevationProgress * ELEVATION_TARGET.targetMeters;
 
-  const distToBridge = bridgeActive
-    ? pointToSegmentDistance(targetCx, targetCy, p.x, p.y, n.x, n.y)
-    : Infinity;
+  const targetReached =
+    elevationMeters >= ELEVATION_TARGET.targetMeters - 0.001 ||
+    elevationProgress >= 0.999;
 
-  if (bridgeActive && distToBridge <= 48) {
+  if (targetReached) {
     elevationProgress = 1;
     elevationMeters = ELEVATION_TARGET.targetMeters;
     levelCompleteTimer += 1;
-    if (levelCompleteTimer >= 18) {
-      level1Complete = true;
-      level2Unlocked = true;
-      setState(GAME_STATE.LEVEL_COMPLETE);
+    if (levelCompleteTimer >= 6) {
+      triggerLevel1Complete();
     }
   } else {
     levelCompleteTimer = 0;
@@ -1694,6 +1728,21 @@ function drawGlowingParticles(time) {
     ctx.fillStyle = `rgba(110, 225, 255, ${p.alpha * twinkle})`;
     ctx.fill();
   });
+
+  if (currentState === GAME_STATE.LEVEL_COMPLETE) {
+    celebrationParticles.forEach((cp) => {
+      cp.x += cp.vx;
+      cp.y += cp.vy;
+      if (cp.y < 48 || cp.x < 84 || cp.x > CANVAS_WIDTH - 84) {
+        cp.x = 180 + Math.random() * (CANVAS_WIDTH - 360);
+        cp.y = WATER_LEVEL - 24;
+      }
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, cp.radius, 0, Math.PI * 2);
+      ctx.fillStyle = cp.color;
+      ctx.fill();
+    });
+  }
 }
 
 function drawFrameAndLabel() {
