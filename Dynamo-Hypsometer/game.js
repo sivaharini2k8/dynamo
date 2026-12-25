@@ -22,6 +22,7 @@ const level1StatusBadge = document.getElementById("level1StatusBadge");
 const level2StatusBadge = document.getElementById("level2StatusBadge");
 const progressSummary = document.getElementById("progressSummary");
 const level2BackBtn = document.getElementById("level2BackBtn");
+const playLevel2Btn = document.getElementById("playLevel2Btn");
 const continueBtn = document.getElementById("continueBtn");
 const replayLevelBtn = document.getElementById("replayLevelBtn");
 const mainMenuBtn = document.getElementById("mainMenuBtn");
@@ -78,6 +79,29 @@ const bridgeParticles = Array.from({ length: 12 }, (_, i) => ({
   size: 1.6 + (i % 3) * 0.8,
   direction: i % 2 === 0 ? 1 : -1,
 }));
+
+// Active level tracker (1 = Turbine Training, 2 = Split-Lane Challenge)
+let activeLevel = 1;
+
+// Phase 13 Level 2 split-lane targets & elevation tracking
+const LEFT_LANE_TARGET = {
+  x: 196,
+  y: 126,
+  width: 100,
+  height: 36,
+  targetMeters: 12.0,
+};
+
+const RIGHT_LANE_TARGET = {
+  x: 604,
+  y: 126,
+  width: 100,
+  height: 36,
+  targetMeters: 14.0,
+};
+
+let leftLaneElevation = 0;
+let rightLaneElevation = 0;
 
 // Phase 10 & 11 progress persistence
 const PROGRESS_STORAGE_KEY = "dynamoHypsometerProgress";
@@ -290,6 +314,7 @@ function updateMenuSelection() {
 }
 
 function resetLevel1() {
+  activeLevel = 1;
   positiveBlock.x = 148;
   positiveBlock.y = 296;
   negativeBlock.x = 688;
@@ -311,6 +336,27 @@ function resetLevel1() {
   elevationMeters = 0;
   levelCompleteTimer = 0;
   level1Complete = false;
+  keysPressed.clear();
+  isDragging = false;
+}
+
+function resetLevel2() {
+  activeLevel = 2;
+  positiveBlock.x = 200;
+  positiveBlock.y = 310;
+  negativeBlock.x = 636;
+  negativeBlock.y = 310;
+
+  selectedBlockType = "positive";
+  matchDetected = false;
+  bridgeActive = false;
+  bridgeActivationProgress = 0;
+  bridgeFlashTimer = 0;
+  collisionDetected = false;
+  blockToBlockTouching = false;
+  collisionFlashTimer = 0;
+  leftLaneElevation = 0;
+  rightLaneElevation = 0;
   keysPressed.clear();
   isDragging = false;
 }
@@ -426,6 +472,14 @@ if (selectLevel2Btn) {
 if (level2BackBtn) {
   level2BackBtn.addEventListener("click", () => {
     setState(GAME_STATE.LEVEL_SELECT);
+  });
+}
+
+if (playLevel2Btn) {
+  playLevel2Btn.addEventListener("click", () => {
+    if (!gameProgress.level2Unlocked) return;
+    resetLevel2();
+    setState(GAME_STATE.STARTED);
   });
 }
 
@@ -737,7 +791,18 @@ function updateSelectedBlockMovement() {
   }
 
   updatePolarityBridge();
-  updateLevel1Elevation();
+  if (activeLevel === 1) {
+    updateLevel1Elevation();
+  } else if (activeLevel === 2) {
+    const posCenter = getBlockCenter(positiveBlock, false);
+    const negCenter = getBlockCenter(negativeBlock, false);
+    const leftTargetCy = LEFT_LANE_TARGET.y + LEFT_LANE_TARGET.height / 2;
+    const rightTargetCy = RIGHT_LANE_TARGET.y + RIGHT_LANE_TARGET.height / 2;
+    const leftProg = Math.max(0, Math.min(1, (START_PLATFORM_Y - posCenter.y) / (START_PLATFORM_Y - leftTargetCy)));
+    const rightProg = Math.max(0, Math.min(1, (START_PLATFORM_Y - negCenter.y) / (START_PLATFORM_Y - rightTargetCy)));
+    leftLaneElevation = leftProg * LEFT_LANE_TARGET.targetMeters;
+    rightLaneElevation = rightProg * RIGHT_LANE_TARGET.targetMeters;
+  }
 }
 
 function getCanvasPointerPos(event) {
@@ -1839,8 +1904,82 @@ function drawElevationTarget(time) {
   ctx.restore();
 }
 
+function drawLevel2SplitLaneEnvironment(time) {
+  if (currentState !== GAME_STATE.STARTED || activeLevel !== 2) return;
+
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.0035);
+  ctx.save();
+
+  // Subtle lane color tints to distinguish Left Lane (cyan) and Right Lane (orange)
+  ctx.fillStyle = "rgba(32, 130, 210, 0.07)";
+  ctx.fillRect(82, 108, CANVAS_WIDTH / 2 - 86, WATER_LEVEL - 108);
+
+  ctx.fillStyle = "rgba(215, 105, 42, 0.07)";
+  ctx.fillRect(CANVAS_WIDTH / 2 + 4, 108, CANVAS_WIDTH / 2 - 86, WATER_LEVEL - 108);
+
+  // Illuminated vertical split-lane center divider (behind flywheel hub)
+  ctx.strokeStyle = `rgba(110, 215, 255, ${0.28 + pulse * 0.16})`;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  ctx.moveTo(CANVAS_WIDTH / 2, 108);
+  ctx.lineTo(CANVAS_WIDTH / 2, 180);
+  ctx.moveTo(CANVAS_WIDTH / 2, 376);
+  ctx.lineTo(CANVAS_WIDTH / 2, WATER_LEVEL - 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Lane labels
+  ctx.font = '800 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(115, 220, 255, 0.85)";
+  ctx.fillText("LEFT LANE", 246, 114);
+  ctx.fillStyle = "rgba(255, 175, 110, 0.85)";
+  ctx.fillText("RIGHT LANE", 654, 114);
+
+  // Draw lane elevation indicators & target beacons
+  const drawLaneBeacon = (target, label, color, glowRgba) => {
+    const cx = target.x + target.width / 2;
+    const cy = target.y + target.height / 2;
+
+    ctx.strokeStyle = glowRgba;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(cx, target.y + target.height);
+    ctx.lineTo(cx, START_PLATFORM_Y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(10, 24, 42, 0.88)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8 + pulse * 6;
+    ctx.fillRect(target.x, target.y, target.width, target.height);
+    ctx.strokeRect(target.x, target.y, target.width, target.height);
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = color;
+    ctx.font = '800 9px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText(label, cx, cy - 6);
+    ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText(`${target.targetMeters.toFixed(1)} m`, cx, cy + 8);
+  };
+
+  drawLaneBeacon(LEFT_LANE_TARGET, "LEFT TARGET", "#62dcff", "rgba(98, 220, 255, 0.25)");
+  drawLaneBeacon(RIGHT_LANE_TARGET, "RIGHT TARGET", "#ff9d5c", "rgba(255, 157, 92, 0.25)");
+
+  ctx.restore();
+}
+
 function drawPolarityBlocks(time) {
-  drawElevationTarget(time);
+  if (activeLevel === 1) {
+    drawElevationTarget(time);
+  } else if (activeLevel === 2) {
+    drawLevel2SplitLaneEnvironment(time);
+  }
 
   // Subtle contact glow when positive and negative blocks touch
   if (currentState === GAME_STATE.STARTED && blockToBlockTouching) {
@@ -2007,61 +2146,92 @@ function drawFrameAndLabel() {
       ctx.restore();
     }
 
-    // Phase 10 & 12 Guided Tutorial Step & Elevation Progress bar
-    const stepIndex = getCurrentTutorialStep();
-    const totalSteps = TUTORIAL_STEPS.length;
-    ctx.fillStyle = "rgba(8, 16, 28, 0.84)";
-    ctx.strokeStyle =
-      levelCompleteTimer > 0
-        ? "rgba(95, 255, 185, 0.72)"
-        : "rgba(70, 155, 205, 0.5)";
-    ctx.lineWidth = 1;
-    ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 24);
-    ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 24);
+    if (activeLevel === 1) {
+      // Phase 10 & 12 Guided Tutorial Step & Elevation Progress bar
+      const stepIndex = getCurrentTutorialStep();
+      const totalSteps = TUTORIAL_STEPS.length;
+      ctx.fillStyle = "rgba(8, 16, 28, 0.84)";
+      ctx.strokeStyle =
+        levelCompleteTimer > 0
+          ? "rgba(95, 255, 185, 0.72)"
+          : "rgba(70, 155, 205, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 24);
+      ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 24);
 
-    // Compact tutorial step indicator pips (completed = green, active = cyan)
-    for (let i = 0; i < totalSteps; i++) {
-      const pipX = 108 + i * 11;
-      const pipY = 92;
-      ctx.beginPath();
-      ctx.arc(pipX, pipY, 3.2, 0, Math.PI * 2);
-      if (i < stepIndex || level1Complete) {
-        ctx.fillStyle = "#6cffbc";
-      } else if (i === stepIndex) {
-        ctx.fillStyle = "#5ee4ff";
-      } else {
-        ctx.fillStyle = "rgba(100, 132, 162, 0.45)";
+      // Compact tutorial step indicator pips (completed = green, active = cyan)
+      for (let i = 0; i < totalSteps; i++) {
+        const pipX = 108 + i * 11;
+        const pipY = 92;
+        ctx.beginPath();
+        ctx.arc(pipX, pipY, 3.2, 0, Math.PI * 2);
+        if (i < stepIndex || level1Complete) {
+          ctx.fillStyle = "#6cffbc";
+        } else if (i === stepIndex) {
+          ctx.fillStyle = "#5ee4ff";
+        } else {
+          ctx.fillStyle = "rgba(100, 132, 162, 0.45)";
+        }
+        ctx.fill();
       }
-      ctx.fill();
+
+      ctx.textBaseline = "middle";
+      ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#79e4ff";
+      ctx.fillText(`(${stepIndex + 1}/${totalSteps})`, 166, 92);
+
+      ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillStyle = "#d8f2ff";
+      ctx.fillText(TUTORIAL_STEPS[stepIndex], 200, 92);
+
+      // Slim elevation progress bar + numeric readout
+      const barW = 92;
+      const barH = 5;
+      const barX = CANVAS_WIDTH - 108 - barW - 144;
+      const barY = 90;
+      ctx.fillStyle = "rgba(26, 48, 72, 0.9)";
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = levelCompleteTimer > 0 ? "#6cffbc" : "#56dcff";
+      ctx.fillRect(barX, barY, barW * elevationProgress, barH);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = levelCompleteTimer > 0 ? "#75ffbe" : "#6edaff";
+      ctx.fillText(
+        `ELEVATION: ${elevationMeters.toFixed(1)} / ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`,
+        CANVAS_WIDTH - 108,
+        92
+      );
+    } else {
+      // Phase 13 Level 2 HUD bar
+      ctx.fillStyle = "rgba(8, 16, 28, 0.84)";
+      ctx.strokeStyle = "rgba(95, 200, 255, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 24);
+      ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 24);
+
+      ctx.textBaseline = "middle";
+      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#76e4ff";
+      ctx.fillText("LEVEL 2 \u2013 SPLIT-LANE CHALLENGE", 108, 92);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#79e0ff";
+      ctx.fillText(
+        `LEFT: ${leftLaneElevation.toFixed(1)} / ${LEFT_LANE_TARGET.targetMeters.toFixed(1)} m`,
+        CANVAS_WIDTH / 2 + 52,
+        92
+      );
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ffb074";
+      ctx.fillText(
+        `RIGHT: ${rightLaneElevation.toFixed(1)} / ${RIGHT_LANE_TARGET.targetMeters.toFixed(1)} m`,
+        CANVAS_WIDTH - 108,
+        92
+      );
     }
-
-    ctx.textBaseline = "middle";
-    ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#79e4ff";
-    ctx.fillText(`(${stepIndex + 1}/${totalSteps})`, 166, 92);
-
-    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillStyle = "#d8f2ff";
-    ctx.fillText(TUTORIAL_STEPS[stepIndex], 200, 92);
-
-    // Slim elevation progress bar + numeric readout
-    const barW = 92;
-    const barH = 5;
-    const barX = CANVAS_WIDTH - 108 - barW - 144;
-    const barY = 90;
-    ctx.fillStyle = "rgba(26, 48, 72, 0.9)";
-    ctx.fillRect(barX, barY, barW, barH);
-    ctx.fillStyle = levelCompleteTimer > 0 ? "#6cffbc" : "#56dcff";
-    ctx.fillRect(barX, barY, barW * elevationProgress, barH);
-
-    ctx.textAlign = "right";
-    ctx.fillStyle = levelCompleteTimer > 0 ? "#75ffbe" : "#6edaff";
-    ctx.fillText(
-      `ELEVATION: ${elevationMeters.toFixed(1)} / ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`,
-      CANVAS_WIDTH - 108,
-      92
-    );
 
     // Subtle bottom controls hint bar inside the water channel edge
     ctx.textAlign = "center";
