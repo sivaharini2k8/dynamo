@@ -103,6 +103,96 @@ const RIGHT_LANE_TARGET = {
 let leftLaneElevation = 0;
 let rightLaneElevation = 0;
 
+// Phase 14 Level 2 dual-lane independent polarity blocks & bridge states
+const LANE_BRIDGE_MAX_DISTANCE = 190;
+const LEFT_LANE_MIN_X = 84;
+const LEFT_LANE_MAX_X = CANVAS_WIDTH / 2 - 6;
+const RIGHT_LANE_MIN_X = CANVAS_WIDTH / 2 + 6;
+const RIGHT_LANE_MAX_X = CANVAS_WIDTH - 84;
+
+const level2Blocks = [
+  {
+    id: "L+",
+    lane: "left",
+    polarity: "+",
+    type: "positive",
+    x: 112,
+    y: 300,
+    size: 56,
+    floatAmplitude: 5,
+    floatSpeed: 0.0022,
+    floatPhase: 0,
+    primaryColor: "#38c8ff",
+    glowColor: "rgba(56, 200, 255, 0.7)",
+    fillTop: "#1c4a73",
+    fillBottom: "#0e243b",
+    borderColor: "#78e0ff",
+    symbolColor: "#e6faff",
+  },
+  {
+    id: "L-",
+    lane: "left",
+    polarity: "\u2212",
+    type: "negative",
+    x: 342,
+    y: 300,
+    size: 56,
+    floatAmplitude: 5,
+    floatSpeed: 0.0022,
+    floatPhase: Math.PI * 0.5,
+    primaryColor: "#ff6d3a",
+    glowColor: "rgba(255, 105, 52, 0.7)",
+    fillTop: "#6b2919",
+    fillBottom: "#38140d",
+    borderColor: "#ff9e73",
+    symbolColor: "#fff1e8",
+  },
+  {
+    id: "R+",
+    lane: "right",
+    polarity: "+",
+    type: "positive",
+    x: 502,
+    y: 300,
+    size: 56,
+    floatAmplitude: 5,
+    floatSpeed: 0.0022,
+    floatPhase: Math.PI,
+    primaryColor: "#38c8ff",
+    glowColor: "rgba(56, 200, 255, 0.7)",
+    fillTop: "#1c4a73",
+    fillBottom: "#0e243b",
+    borderColor: "#78e0ff",
+    symbolColor: "#e6faff",
+  },
+  {
+    id: "R-",
+    lane: "right",
+    polarity: "\u2212",
+    type: "negative",
+    x: 732,
+    y: 300,
+    size: 56,
+    floatAmplitude: 5,
+    floatSpeed: 0.0022,
+    floatPhase: Math.PI * 1.5,
+    primaryColor: "#ff6d3a",
+    glowColor: "rgba(255, 105, 52, 0.7)",
+    fillTop: "#6b2919",
+    fillBottom: "#38140d",
+    borderColor: "#ff9e73",
+    symbolColor: "#fff1e8",
+  },
+];
+
+let selectedLevel2BlockIndex = 0;
+let leftBridgeActive = false;
+let rightBridgeActive = false;
+let leftBridgeProgress = 0;
+let rightBridgeProgress = 0;
+let leftBridgeFlash = 0;
+let rightBridgeFlash = 0;
+
 // Phase 10 & 11 progress persistence
 const PROGRESS_STORAGE_KEY = "dynamoHypsometerProgress";
 const LEVEL2_UNLOCK_KEY = "dynamoHypsometerLevel2Unlocked";
@@ -342,16 +432,27 @@ function resetLevel1() {
 
 function resetLevel2() {
   activeLevel = 2;
-  positiveBlock.x = 200;
-  positiveBlock.y = 310;
-  negativeBlock.x = 636;
-  negativeBlock.y = 310;
+  level2Blocks[0].x = 112;
+  level2Blocks[0].y = 300;
+  level2Blocks[1].x = 342;
+  level2Blocks[1].y = 300;
+  level2Blocks[2].x = 502;
+  level2Blocks[2].y = 300;
+  level2Blocks[3].x = 732;
+  level2Blocks[3].y = 300;
 
+  selectedLevel2BlockIndex = 0;
   selectedBlockType = "positive";
   matchDetected = false;
   bridgeActive = false;
   bridgeActivationProgress = 0;
   bridgeFlashTimer = 0;
+  leftBridgeActive = false;
+  rightBridgeActive = false;
+  leftBridgeProgress = 0;
+  rightBridgeProgress = 0;
+  leftBridgeFlash = 0;
+  rightBridgeFlash = 0;
   collisionDetected = false;
   blockToBlockTouching = false;
   collisionFlashTimer = 0;
@@ -523,10 +624,20 @@ titleButtons.forEach((btn, idx) => {
 });
 
 function getSelectedBlock() {
+  if (activeLevel === 2) {
+    return level2Blocks[selectedLevel2BlockIndex];
+  }
   return selectedBlockType === "positive" ? positiveBlock : negativeBlock;
 }
 
 function switchSelectedBlock() {
+  if (activeLevel === 2) {
+    selectedLevel2BlockIndex =
+      (selectedLevel2BlockIndex + 1) % level2Blocks.length;
+    selectedBlockType = level2Blocks[selectedLevel2BlockIndex].type;
+    switchFlashTimer = 18;
+    return;
+  }
   selectedBlockType =
     selectedBlockType === "positive" ? "negative" : "positive";
   if (selectedBlockType === "positive") hasSelectedPositive = true;
@@ -535,8 +646,15 @@ function switchSelectedBlock() {
 }
 
 function clampBlockToBounds(block) {
-  const minX = 84;
-  const maxX = CANVAS_WIDTH - 84 - block.size;
+  let minX = 84;
+  let maxX = CANVAS_WIDTH - 84 - block.size;
+  if (activeLevel === 2 && block.lane === "left") {
+    minX = LEFT_LANE_MIN_X;
+    maxX = LEFT_LANE_MAX_X - block.size;
+  } else if (activeLevel === 2 && block.lane === "right") {
+    minX = RIGHT_LANE_MIN_X;
+    maxX = RIGHT_LANE_MAX_X - block.size;
+  }
   const minY = 46;
   const maxY = WATER_LEVEL - block.size - 2;
 
@@ -800,18 +918,74 @@ function updateSelectedBlockMovement() {
     if (block.type === "negative") hasMovedNegative = true;
   }
 
+function updateLevel2DualBridges() {
+  const lPos = level2Blocks[0];
+  const lNeg = level2Blocks[1];
+  const rPos = level2Blocks[2];
+  const rNeg = level2Blocks[3];
+
+  const lDist = Math.hypot(
+    lNeg.x + lNeg.size / 2 - (lPos.x + lPos.size / 2),
+    lNeg.y + lNeg.size / 2 - (lPos.y + lPos.size / 2)
+  );
+  const rDist = Math.hypot(
+    rNeg.x + rNeg.size / 2 - (rPos.x + rPos.size / 2),
+    rNeg.y + rNeg.size / 2 - (rPos.y + rPos.size / 2)
+  );
+
+  const wasLeftActive = leftBridgeActive;
+  const wasRightActive = rightBridgeActive;
+
+  leftBridgeActive =
+    areOppositePolarities(lPos, lNeg) && lDist <= LANE_BRIDGE_MAX_DISTANCE;
+  rightBridgeActive =
+    areOppositePolarities(rPos, rNeg) && rDist <= LANE_BRIDGE_MAX_DISTANCE;
+
+  if (leftBridgeActive) {
+    if (!wasLeftActive) {
+      leftBridgeFlash = 24;
+      leftBridgeProgress = 0.08;
+    } else {
+      leftBridgeProgress = Math.min(1, leftBridgeProgress + 0.06);
+    }
+  } else {
+    leftBridgeProgress = Math.max(0, leftBridgeProgress - 0.12);
+    leftBridgeFlash = 0;
+  }
+
+  if (rightBridgeActive) {
+    if (!wasRightActive) {
+      rightBridgeFlash = 24;
+      rightBridgeProgress = 0.08;
+    } else {
+      rightBridgeProgress = Math.min(1, rightBridgeProgress + 0.06);
+    }
+  } else {
+    rightBridgeProgress = Math.max(0, rightBridgeProgress - 0.12);
+    rightBridgeFlash = 0;
+  }
+
+  if (leftBridgeFlash > 0) leftBridgeFlash -= 1;
+  if (rightBridgeFlash > 0) rightBridgeFlash -= 1;
+
+  const leftTargetCy = LEFT_LANE_TARGET.y + LEFT_LANE_TARGET.height / 2;
+  const rightTargetCy = RIGHT_LANE_TARGET.y + RIGHT_LANE_TARGET.height / 2;
+  const leftHighY = Math.min(lPos.y + lPos.size / 2, lNeg.y + lNeg.size / 2);
+  const rightHighY = Math.min(rPos.y + rPos.size / 2, rNeg.y + rNeg.size / 2);
+
+  leftLaneElevation =
+    Math.max(0, Math.min(1, (START_PLATFORM_Y - leftHighY) / (START_PLATFORM_Y - leftTargetCy))) *
+    LEFT_LANE_TARGET.targetMeters;
+  rightLaneElevation =
+    Math.max(0, Math.min(1, (START_PLATFORM_Y - rightHighY) / (START_PLATFORM_Y - rightTargetCy))) *
+    RIGHT_LANE_TARGET.targetMeters;
+}
+
   updatePolarityBridge();
   if (activeLevel === 1) {
     updateLevel1Elevation();
   } else if (activeLevel === 2) {
-    const posCenter = getBlockCenter(positiveBlock, false);
-    const negCenter = getBlockCenter(negativeBlock, false);
-    const leftTargetCy = LEFT_LANE_TARGET.y + LEFT_LANE_TARGET.height / 2;
-    const rightTargetCy = RIGHT_LANE_TARGET.y + RIGHT_LANE_TARGET.height / 2;
-    const leftProg = Math.max(0, Math.min(1, (START_PLATFORM_Y - posCenter.y) / (START_PLATFORM_Y - leftTargetCy)));
-    const rightProg = Math.max(0, Math.min(1, (START_PLATFORM_Y - negCenter.y) / (START_PLATFORM_Y - rightTargetCy)));
-    leftLaneElevation = leftProg * LEFT_LANE_TARGET.targetMeters;
-    rightLaneElevation = rightProg * RIGHT_LANE_TARGET.targetMeters;
+    updateLevel2DualBridges();
   }
 }
 
@@ -840,6 +1014,24 @@ function handleMouseDown(event) {
   if (currentState !== GAME_STATE.STARTED || event.button !== 0) return;
 
   const pos = getCanvasPointerPos(event);
+
+  if (activeLevel === 2) {
+    for (let i = level2Blocks.length - 1; i >= 0; i--) {
+      const blk = level2Blocks[i];
+      if (isPointInBlock(pos.x, pos.y, blk)) {
+        selectedLevel2BlockIndex = i;
+        selectedBlockType = blk.type;
+        switchFlashTimer = 14;
+        isDragging = true;
+        dragOffsetX = pos.x - blk.x;
+        dragOffsetY = pos.y - blk.y;
+        canvas.style.cursor = "grabbing";
+        return;
+      }
+    }
+    return;
+  }
+
   const hitNegative = isPointInBlock(pos.x, pos.y, negativeBlock);
   const hitPositive = isPointInBlock(pos.x, pos.y, positiveBlock);
 
@@ -880,8 +1072,10 @@ function handleMouseMove(event) {
   }
 
   const hoveringBlock =
-    isPointInBlock(pos.x, pos.y, positiveBlock) ||
-    isPointInBlock(pos.x, pos.y, negativeBlock);
+    activeLevel === 2
+      ? level2Blocks.some((blk) => isPointInBlock(pos.x, pos.y, blk))
+      : isPointInBlock(pos.x, pos.y, positiveBlock) ||
+        isPointInBlock(pos.x, pos.y, negativeBlock);
   canvas.style.cursor = hoveringBlock ? "grab" : "default";
 }
 
@@ -1988,11 +2182,69 @@ function drawLevel2SplitLaneEnvironment(time) {
   ctx.restore();
 }
 
+function drawLaneBridge(blockA, blockB, progress, flash, time) {
+  if (progress <= 0.01) return;
+
+  const p = getBlockCenter(blockA, true);
+  const n = getBlockCenter(blockB, true);
+  const dx = n.x - p.x;
+  const dy = n.y - p.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+
+  const angle = Math.atan2(dy, dx);
+  const midX = (p.x + n.x) / 2;
+  const midY = (p.y + n.y) / 2;
+  const halfSpan = (len / 2) * progress;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.008);
+
+  ctx.save();
+  ctx.translate(midX, midY);
+  ctx.rotate(angle);
+
+  ctx.fillStyle = `rgba(18, 92, 152, ${(0.58 + (flash / 24) * 0.3) * progress})`;
+  ctx.fillRect(-halfSpan, -9, halfSpan * 2, 18);
+
+  ctx.strokeStyle = `rgba(110, 232, 255, ${(0.85 + pulse * 0.15) * progress})`;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#38d6ff";
+  ctx.shadowBlur = 10 + pulse * 6;
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan, -9);
+  ctx.lineTo(halfSpan, -9);
+  ctx.moveTo(-halfSpan, 9);
+  ctx.lineTo(halfSpan, 9);
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(225, 250, 255, ${0.85 * progress})`;
+  ctx.lineWidth = 2.5 + pulse;
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan, 0);
+  ctx.lineTo(halfSpan, 0);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawPolarityBlocks(time) {
   if (activeLevel === 1) {
     drawElevationTarget(time);
   } else if (activeLevel === 2) {
     drawLevel2SplitLaneEnvironment(time);
+    drawLaneBridge(level2Blocks[0], level2Blocks[1], leftBridgeProgress, leftBridgeFlash, time);
+    drawLaneBridge(level2Blocks[2], level2Blocks[3], rightBridgeProgress, rightBridgeFlash, time);
+    level2Blocks.forEach((blk, idx) => {
+      drawPolarityBlock(blk, time);
+      if (currentState === GAME_STATE.STARTED && idx === selectedLevel2BlockIndex) {
+        const by = blk.renderY ?? blk.y;
+        ctx.save();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(blk.x - 4, by - 4, blk.size + 8, blk.size + 8);
+        ctx.restore();
+      }
+    });
+    return;
   }
 
   // Subtle contact glow when positive and negative blocks touch
@@ -2217,34 +2469,44 @@ function drawFrameAndLabel() {
         92
       );
     } else {
-      // Phase 13 Level 2 HUD bar
+      // Phase 13 & 14 Level 2 HUD bar
       ctx.fillStyle = "rgba(8, 16, 28, 0.84)";
-      ctx.strokeStyle = "rgba(95, 200, 255, 0.55)";
+      ctx.strokeStyle =
+        leftBridgeActive && rightBridgeActive
+          ? "rgba(95, 255, 185, 0.78)"
+          : "rgba(95, 200, 255, 0.55)";
       ctx.lineWidth = 1;
       ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 24);
       ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 24);
 
       ctx.textBaseline = "middle";
-      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.textAlign = "left";
-      ctx.fillStyle = "#76e4ff";
-      ctx.fillText("LEVEL 2 \u2013 SPLIT-LANE CHALLENGE", 108, 92);
-
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#79e0ff";
+      ctx.fillStyle = leftBridgeActive ? "#6cffbc" : "#79e0ff";
       ctx.fillText(
-        `LEFT: ${leftLaneElevation.toFixed(1)} / ${LEFT_LANE_TARGET.targetMeters.toFixed(1)} m`,
-        CANVAS_WIDTH / 2 + 52,
+        `LEFT BRIDGE: ${leftBridgeActive ? "ACTIVE" : "INACTIVE"}  (${leftLaneElevation.toFixed(1)}/${LEFT_LANE_TARGET.targetMeters.toFixed(1)}m)`,
+        108,
         92
       );
 
       ctx.textAlign = "right";
-      ctx.fillStyle = "#ffb074";
+      ctx.fillStyle = rightBridgeActive ? "#6cffbc" : "#ffb074";
       ctx.fillText(
-        `RIGHT: ${rightLaneElevation.toFixed(1)} / ${RIGHT_LANE_TARGET.targetMeters.toFixed(1)} m`,
+        `RIGHT BRIDGE: ${rightBridgeActive ? "ACTIVE" : "INACTIVE"}  (${rightLaneElevation.toFixed(1)}/${RIGHT_LANE_TARGET.targetMeters.toFixed(1)}m)`,
         CANVAS_WIDTH - 108,
         92
       );
+
+      if (leftBridgeActive && rightBridgeActive) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = '800 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.fillStyle = "#7dffbe";
+        ctx.shadowColor = "#3bffa6";
+        ctx.shadowBlur = 12;
+        ctx.fillText("BOTH BRIDGES ACTIVE", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 36);
+        ctx.restore();
+      }
     }
 
     // Subtle bottom controls hint bar inside the water channel edge
