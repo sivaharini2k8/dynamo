@@ -99,7 +99,17 @@ titleButtons.forEach((btn, idx) => {
   });
 });
 
-window.addEventListener("keydown", (event) => {
+function handleKeyDown(event) {
+  const isEscape =
+    event.key === "Escape" || event.key === "Esc" || event.code === "Escape";
+
+  if (isEscape && currentState !== GAME_STATE.TITLE) {
+    event.preventDefault();
+    event.stopPropagation();
+    setState(GAME_STATE.TITLE);
+    return;
+  }
+
   if (currentState === GAME_STATE.TITLE) {
     if (event.key === "ArrowUp" || event.key === "w" || event.key === "W") {
       event.preventDefault();
@@ -121,17 +131,15 @@ window.addEventListener("keydown", (event) => {
       titleButtons[selectedMenuIndex].click();
     }
   } else if (currentState === GAME_STATE.INSTRUCTIONS) {
-    if (event.key === "Enter" || event.key === "Escape" || event.key === "Backspace") {
-      event.preventDefault();
-      setState(GAME_STATE.TITLE);
-    }
-  } else if (currentState === GAME_STATE.STARTED) {
-    if (event.key === "Escape") {
+    if (event.key === "Enter" || event.key === "Backspace") {
       event.preventDefault();
       setState(GAME_STATE.TITLE);
     }
   }
-});
+}
+
+window.removeEventListener("keydown", handleKeyDown, true);
+window.addEventListener("keydown", handleKeyDown, true);
 
 function drawBackdrop(time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.0012);
