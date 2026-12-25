@@ -35,6 +35,15 @@ const particles = Array.from({ length: 28 }, (_, i) => ({
   alpha: 0.25 + (i % 5) * 0.12,
 }));
 
+// Energy particles orbiting the flywheel-coil assembly
+const assemblyParticles = Array.from({ length: 14 }, (_, i) => ({
+  angle: (i * Math.PI * 2) / 14,
+  radius: 142 + (i % 3) * 14,
+  speed: (i % 2 === 0 ? 1 : -1) * (0.00055 + (i % 4) * 0.00018),
+  size: 1.6 + (i % 3) * 0.7,
+  isOrange: i % 2 === 1,
+}));
+
 function updateMenuSelection() {
   titleButtons.forEach((btn, idx) => {
     btn.classList.toggle(
@@ -489,6 +498,238 @@ function drawWaterChannel(time) {
   }
 }
 
+function drawFlywheelCoilAssembly(time) {
+  const cx = CANVAS_WIDTH / 2;
+  const cy = 278;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.0024);
+
+  // Mechanical support A-frame anchored down to the water channel
+  ctx.save();
+  const supportGrad = ctx.createLinearGradient(cx - 120, cy, cx + 120, cy);
+  supportGrad.addColorStop(0, "#1c2836");
+  supportGrad.addColorStop(0.5, "#34475c");
+  supportGrad.addColorStop(1, "#1c2836");
+
+  ctx.fillStyle = supportGrad;
+  ctx.strokeStyle = "#526b87";
+  ctx.lineWidth = 1.5;
+
+  // Left & right angled struts
+  ctx.beginPath();
+  ctx.moveTo(cx - 120, cy + 44);
+  ctx.lineTo(cx - 94, cy + 44);
+  ctx.lineTo(cx - 142, WATER_LEVEL + 6);
+  ctx.lineTo(cx - 172, WATER_LEVEL + 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx + 120, cy + 44);
+  ctx.lineTo(cx + 94, cy + 44);
+  ctx.lineTo(cx + 142, WATER_LEVEL + 6);
+  ctx.lineTo(cx + 172, WATER_LEVEL + 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Horizontal connecting stabilizer pipes from coils to outer chamber walls
+  const drawConduitPipe = (x, y, w, h) => {
+    const pGrad = ctx.createLinearGradient(0, y, 0, y + h);
+    pGrad.addColorStop(0, "#465c75");
+    pGrad.addColorStop(0.5, "#253445");
+    pGrad.addColorStop(1, "#121a24");
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#58728f";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+  };
+
+  drawConduitPipe(82, cy - 10, cx - 238, 20);
+  drawConduitPipe(cx + 156, cy - 10, CANVAS_WIDTH - 82 - (cx + 156), 20);
+
+  // Subtle electromagnetic field halo
+  const fieldGlow = ctx.createRadialGradient(cx, cy, 90, cx, cy, 188);
+  fieldGlow.addColorStop(0, "rgba(0, 0, 0, 0)");
+  fieldGlow.addColorStop(0.65, `rgba(48, 192, 255, ${0.11 + pulse * 0.08})`);
+  fieldGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = fieldGlow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 188, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Electromagnetic coil banks positioned around the flywheel
+  const drawCoilBank = (angle, isOrange) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    const glowColor = isOrange
+      ? `rgba(255, 142, 48, ${0.55 + pulse * 0.4})`
+      : `rgba(56, 208, 255, ${0.55 + pulse * 0.4})`;
+    const coreColor = isOrange ? "#ff9d42" : "#64deff";
+
+    // Steel mounting bracket / yoke
+    ctx.fillStyle = "#223041";
+    ctx.strokeStyle = "#587391";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(114, -36, 44, 72);
+    ctx.strokeRect(114, -36, 44, 72);
+
+    // Copper coil spool
+    const copperGrad = ctx.createLinearGradient(120, -28, 152, 28);
+    copperGrad.addColorStop(0, "#7c3f1d");
+    copperGrad.addColorStop(0.35, "#c96f32");
+    copperGrad.addColorStop(0.65, "#9c4f21");
+    copperGrad.addColorStop(1, "#5c2c12");
+    ctx.fillStyle = copperGrad;
+    ctx.fillRect(120, -28, 30, 56);
+
+    // Copper winding lines
+    ctx.strokeStyle = "rgba(255, 200, 145, 0.42)";
+    ctx.lineWidth = 1.2;
+    for (let wy = -23; wy <= 23; wy += 6) {
+      ctx.beginPath();
+      ctx.moveTo(120, wy);
+      ctx.lineTo(150, wy);
+      ctx.stroke();
+    }
+
+    // Inner magnetic pole shoe facing the flywheel
+    ctx.fillStyle = "#3c526a";
+    ctx.fillRect(108, -22, 12, 44);
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(108, -20);
+    ctx.lineTo(108, 20);
+    ctx.stroke();
+
+    // Glowing energy indicator strip on outer coil housing
+    ctx.fillStyle = coreColor;
+    ctx.shadowColor = coreColor;
+    ctx.shadowBlur = 10;
+    ctx.fillRect(152, -16, 4, 32);
+    ctx.shadowBlur = 0;
+
+    // Subtle energy pulse arc toward flywheel rim
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(108, 0, 10 + pulse * 6, Math.PI * 0.65, Math.PI * 1.35);
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  drawCoilBank(0, true);              // Right - Orange (-)
+  drawCoilBank(Math.PI, false);       // Left  - Blue (+)
+  drawCoilBank(-Math.PI / 2, false);  // Top   - Blue (+)
+  drawCoilBank(Math.PI / 2, true);    // Bottom - Orange (-)
+
+  // Rotating metallic flywheel assembly
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(time * 0.00095);
+
+  // Heavy outer metallic rim
+  ctx.beginPath();
+  ctx.arc(0, 0, 102, 0, Math.PI * 2);
+  ctx.strokeStyle = "#2b3b4e";
+  ctx.lineWidth = 18;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 111, 0, Math.PI * 2);
+  ctx.strokeStyle = "#627f9c";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 93, 0, Math.PI * 2);
+  ctx.strokeStyle = "#47607a";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Metallic flywheel spokes
+  const spokeCount = 6;
+  for (let i = 0; i < spokeCount; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI * 2) / spokeCount);
+
+    const spokeGrad = ctx.createLinearGradient(-10, 0, 10, 0);
+    spokeGrad.addColorStop(0, "#1d2938");
+    spokeGrad.addColorStop(0.5, "#4a637d");
+    spokeGrad.addColorStop(1, "#1d2938");
+    ctx.fillStyle = spokeGrad;
+
+    ctx.beginPath();
+    ctx.moveTo(-10, -24);
+    ctx.lineTo(10, -24);
+    ctx.lineTo(7, -94);
+    ctx.lineTo(-7, -94);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#6e8eab";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Rim counterweight bolt
+    ctx.fillStyle = "#88a6c2";
+    ctx.beginPath();
+    ctx.arc(0, -102, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Central rotating axle hub
+  const axleGrad = ctx.createRadialGradient(-6, -6, 4, 0, 0, 32);
+  axleGrad.addColorStop(0, "#6d8ba8");
+  axleGrad.addColorStop(0.55, "#2d3f54");
+  axleGrad.addColorStop(1, "#121b26");
+  ctx.fillStyle = axleGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#7da2c4";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Axle keyway notch marks to emphasize rotation
+  ctx.fillStyle = "#162230";
+  ctx.fillRect(-4, -22, 8, 9);
+  ctx.fillRect(-4, 13, 8, 9);
+
+  // Inner glowing axle core
+  ctx.beginPath();
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(72, 214, 255, ${0.55 + pulse * 0.35})`;
+  ctx.fill();
+  ctx.strokeStyle = "#d2f4ff";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Orbiting glowing energy particles around the assembly
+  assemblyParticles.forEach((p) => {
+    const a = p.angle + time * p.speed;
+    const px = cx + Math.cos(a) * p.radius;
+    const py = cy + Math.sin(a) * p.radius;
+    ctx.beginPath();
+    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = p.isOrange
+      ? `rgba(255, 160, 72, ${0.45 + pulse * 0.35})`
+      : `rgba(92, 220, 255, ${0.45 + pulse * 0.35})`;
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
 function drawGlowingParticles(time) {
   particles.forEach((p) => {
     p.y -= p.speedY;
@@ -553,6 +794,7 @@ function render(time = 0) {
   drawPipesAndCables();
   drawAtmosphericLighting(time);
   drawWallsAndPlatforms(time);
+  drawFlywheelCoilAssembly(time);
   drawWaterChannel(time);
   drawGlowingParticles(time);
   drawFrameAndLabel();
