@@ -39,6 +39,22 @@ let collisionDetected = false;
 let blockToBlockTouching = false;
 let collisionFlashTimer = 0;
 
+// Phase 9 polarity matching & energy bridge state
+const BRIDGE_MAX_DISTANCE = 280;
+let matchDetected = false;
+let bridgeActive = false;
+let bridgeActivationProgress = 0;
+let bridgeFlashTimer = 0;
+let bridgeDistance = 0;
+
+const bridgeParticles = Array.from({ length: 12 }, (_, i) => ({
+  t: i / 12,
+  speed: 0.008 + (i % 3) * 0.004,
+  offset: (i % 2 === 0 ? 1 : -1) * (4 + (i % 4) * 3),
+  size: 1.6 + (i % 3) * 0.8,
+  direction: i % 2 === 0 ? 1 : -1,
+}));
+
 const solidPlatforms = [
   { x: 82, y: 224, width: 152, height: 16, kind: "platform" },
   { x: CANVAS_WIDTH - 234, y: 224, width: 152, height: 16, kind: "platform" },
@@ -286,6 +302,57 @@ function resolveBlockCollisions(activeBlock) {
   }
 }
 
+function areOppositePolarities(blockA, blockB) {
+  if (!blockA || !blockB || blockA.type === blockB.type) return false;
+  return (
+    (blockA.type === "positive" && blockB.type === "negative") ||
+    (blockA.type === "negative" && blockB.type === "positive")
+  );
+}
+
+function getBlockCenter(block, useRenderY = false) {
+  const by =
+    useRenderY && typeof block.renderY === "number" ? block.renderY : block.y;
+  return {
+    x: block.x + block.size / 2,
+    y: by + block.size / 2,
+  };
+}
+
+function updatePolarityBridge() {
+  const isOpposite = areOppositePolarities(positiveBlock, negativeBlock);
+  const posCenter = getBlockCenter(positiveBlock, false);
+  const negCenter = getBlockCenter(negativeBlock, false);
+
+  const dx = negCenter.x - posCenter.x;
+  const dy = negCenter.y - posCenter.y;
+  bridgeDistance = Math.hypot(dx, dy);
+
+  const wasActive = bridgeActive;
+  const validMatch = isOpposite && bridgeDistance <= BRIDGE_MAX_DISTANCE;
+
+  matchDetected = validMatch;
+  bridgeActive = validMatch;
+
+  if (bridgeActive) {
+    if (!wasActive) {
+      bridgeFlashTimer = 28;
+      bridgeActivationProgress = 0.05;
+    } else if (bridgeActivationProgress < 1) {
+      bridgeActivationProgress = Math.min(1, bridgeActivationProgress + 0.045);
+    }
+  } else {
+    bridgeActivationProgress = Math.max(0, bridgeActivationProgress - 0.12);
+    if (bridgeFlashTimer > 0) {
+      bridgeFlashTimer = 0;
+    }
+  }
+
+  if (bridgeFlashTimer > 0) {
+    bridgeFlashTimer -= 1;
+  }
+}
+
 function updateSelectedBlockMovement() {
   if (currentState !== GAME_STATE.STARTED) return;
 
@@ -322,6 +389,7 @@ function updateSelectedBlockMovement() {
   }
 
   resolveBlockCollisions(block);
+  updatePolarityBridge();
 }
 
 function getCanvasPointerPos(event) {
@@ -1241,6 +1309,127 @@ function drawPolarityBlock(block, time) {
   ctx.restore();
 }
 
+function drawEnergyBridge(time) {
+  if (currentState !== GAME_STATE.STARTED || bridgeActivationProgress <= 0.01) {
+    return;
+  }
+
+  const p = getBlockCenter(positiveBlock, true);
+  const n = getBlockCenter(negativeBlock, true);
+  const dx = n.x - p.x;
+  const dy = n.y - p.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+
+  const angle = Math.atan2(dy, dx);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.008);
+  const prog = bridgeActivationProgress;
+  const flash = bridgeFlashTimer / 28;
+
+  // Draw expanding beam centered between the two blocks during activation
+  const midX = (p.x + n.x) / 2;
+  const midY = (p.y + n.y) / 2;
+  const halfSpan = (len / 2) * prog;
+
+  ctx.save();
+  ctx.translate(midX, midY);
+  ctx.rotate(angle);
+
+  // Outer energy field glow
+  const fieldGrad = ctx.createLinearGradient(0, -24, 0, 24);
+  fieldGrad.addColorStop(0, "rgba(0, 180, 255, 0)");
+  fieldGrad.addColorStop(0.5, `rgba(48, 208, 255, ${(0.28 + pulse * 0.14 + flash * 0.35) * prog})`);
+  fieldGrad.addColorStop(1, "rgba(0, 180, 255, 0)");
+  ctx.fillStyle = fieldGrad;
+  ctx.fillRect(-halfSpan, -24, halfSpan * 2, 48);
+
+  // Solid energy bridge deck / rails
+  ctx.fillStyle = `rgba(18, 92, 152, ${(0.58 + flash * 0.3) * prog})`;
+  ctx.fillRect(-halfSpan, -10, halfSpan * 2, 20);
+
+  ctx.strokeStyle = `rgba(110, 232, 255, ${(0.85 + pulse * 0.15) * prog})`;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#38d6ff";
+  ctx.shadowBlur = 12 + pulse * 8 + flash * 16;
+
+  // Upper & lower energy containment rails
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan, -10);
+  ctx.lineTo(halfSpan, -10);
+  ctx.moveTo(-halfSpan, 10);
+  ctx.lineTo(halfSpan, 10);
+  ctx.stroke();
+
+  // Central bright core beam
+  ctx.strokeStyle = `rgba(225, 250, 255, ${(0.82 + flash * 0.18) * prog})`;
+  ctx.lineWidth = 3 + pulse * 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan, 0);
+  ctx.lineTo(halfSpan, 0);
+  ctx.stroke();
+
+  // Electrical pulses traveling along the bridge
+  ctx.strokeStyle = `rgba(120, 240, 255, ${0.78 * prog})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  const segments = Math.max(6, Math.floor((halfSpan * 2) / 18));
+  for (let i = 0; i <= segments; i++) {
+    const x = -halfSpan + (i / segments) * (halfSpan * 2);
+    const wave =
+      i === 0 || i === segments
+        ? 0
+        : Math.sin(time * 0.018 + i * 1.7) * (5 + pulse * 2);
+    if (i === 0) ctx.moveTo(x, wave);
+    else ctx.lineTo(x, wave);
+  }
+  ctx.stroke();
+
+  // Flowing glowing particles along the bridge
+  ctx.shadowBlur = 8;
+  bridgeParticles.forEach((bp) => {
+    bp.t = (bp.t + bp.speed * bp.direction + 1) % 1;
+    const px = -halfSpan + bp.t * (halfSpan * 2);
+    const py = bp.offset * Math.sin(time * 0.006 + bp.t * Math.PI * 2);
+    ctx.beginPath();
+    ctx.arc(px, py, bp.size, 0, Math.PI * 2);
+    ctx.fillStyle =
+      bp.direction > 0
+        ? `rgba(145, 238, 255, ${0.85 * prog})`
+        : `rgba(255, 178, 120, ${0.78 * prog})`;
+    ctx.fill();
+  });
+
+  // Activation flash ring at bridge center
+  if (flash > 0.02) {
+    const radius = 18 + (1 - flash) * 58;
+    ctx.strokeStyle = `rgba(195, 248, 255, ${flash * 0.9})`;
+    ctx.lineWidth = 3 * flash;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.shadowBlur = 0;
+  ctx.restore();
+
+  // Anchor glow nodes where the bridge attaches to each block
+  if (prog > 0.4) {
+    [
+      { pt: p, color: "#6ce3ff" },
+      { pt: n, color: "#ff9d66" },
+    ].forEach(({ pt, color }) => {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4 + pulse * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+}
+
 function drawPolarityBlocks(time) {
   // Subtle contact glow when positive and negative blocks touch
   if (currentState === GAME_STATE.STARTED && blockToBlockTouching) {
@@ -1260,6 +1449,9 @@ function drawPolarityBlocks(time) {
     ctx.arc(midX, midY, 54, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Draw the glowing energy bridge behind the blocks so nodes attach cleanly
+  drawEnergyBridge(time);
 
   drawPolarityBlock(positiveBlock, time);
   drawPolarityBlock(negativeBlock, time);
@@ -1316,6 +1508,79 @@ function drawFrameAndLabel() {
     ctx.font = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.fillText("ESC: TITLE MENU", CANVAS_WIDTH - 90, 21);
 
+    // Phase 9 Polarity, Match & Bridge Status HUD bar
+    ctx.fillStyle = "rgba(8, 16, 28, 0.78)";
+    ctx.strokeStyle = bridgeActive
+      ? "rgba(82, 224, 255, 0.7)"
+      : "rgba(70, 115, 155, 0.45)";
+    ctx.lineWidth = 1;
+    const hudX = 96;
+    const hudY = 48;
+    const hudW = CANVAS_WIDTH - 192;
+    const hudH = 26;
+    ctx.fillRect(hudX, hudY, hudW, hudH);
+    ctx.strokeRect(hudX, hudY, hudW, hudH);
+
+    ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textBaseline = "middle";
+
+    // Positive polarity status
+    ctx.textAlign = "left";
+    ctx.fillStyle = matchDetected ? "#7aeaff" : "#56bfe8";
+    ctx.fillText(
+      `+ POS: ${matchDetected ? "MATCHED" : "READY"}`,
+      hudX + 12,
+      hudY + hudH / 2
+    );
+
+    // Negative polarity status
+    ctx.fillStyle = matchDetected ? "#ffb17a" : "#e88656";
+    ctx.fillText(
+      `\u2212 NEG: ${matchDetected ? "MATCHED" : "READY"}`,
+      hudX + 146,
+      hudY + hudH / 2
+    );
+
+    // Matching status
+    ctx.textAlign = "center";
+    ctx.fillStyle = matchDetected ? "#6ef5b8" : "rgba(180, 212, 238, 0.82)";
+    ctx.fillText(
+      matchDetected
+        ? "MATCH DETECTED"
+        : `TOO FAR APART (${Math.round(bridgeDistance)}px)`,
+      CANVAS_WIDTH / 2 + 40,
+      hudY + hudH / 2
+    );
+
+    // Bridge status
+    ctx.textAlign = "right";
+    ctx.fillStyle = bridgeActive ? "#5ceeff" : "rgba(165, 192, 214, 0.75)";
+    ctx.fillText(
+      `BRIDGE: ${bridgeActive ? "ACTIVE" : "INACTIVE"}`,
+      hudX + hudW - 12,
+      hudY + hudH / 2
+    );
+
+    // Short activation / active feedback banner
+    if (bridgeActive) {
+      const bannerAlpha = bridgeFlashTimer > 0 ? 0.96 : 0.86;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillStyle = `rgba(110, 245, 255, ${bannerAlpha})`;
+      ctx.shadowColor = "#2cc8ff";
+      ctx.shadowBlur = bridgeFlashTimer > 0 ? 14 : 6;
+      ctx.fillText("BRIDGE ACTIVATED", CANVAS_WIDTH / 2, 92);
+      ctx.restore();
+    } else if (collisionDetected || collisionFlashTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 195, 90, 0.92)";
+      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText("COLLISION DETECTED", CANVAS_WIDTH / 2, 92);
+      ctx.restore();
+    }
+
     // Subtle bottom controls hint bar inside the water channel edge
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(185, 224, 248, 0.75)";
@@ -1325,16 +1590,6 @@ function drawFrameAndLabel() {
       CANVAS_WIDTH / 2,
       CANVAS_HEIGHT - 16
     );
-
-    // Small collision indicator when touching a block or solid surface
-    if (collisionDetected || collisionFlashTimer > 0) {
-      ctx.save();
-      ctx.fillStyle = "rgba(255, 195, 90, 0.92)";
-      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-      ctx.textAlign = "center";
-      ctx.fillText("COLLISION DETECTED", CANVAS_WIDTH / 2, 58);
-      ctx.restore();
-    }
   }
   ctx.restore();
 }
