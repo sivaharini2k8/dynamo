@@ -50,7 +50,7 @@ const titleButtons = [startBtn, levelSelectBtn, instructionsBtn];
 let animationFrameId = null;
 
 // Phase 7 input & movement state
-const BLOCK_SPEED = 4.5;
+const BLOCK_SPEED = 5.0;
 let selectedBlockType = "positive";
 let switchFlashTimer = 0;
 const keysPressed = new Set();
@@ -2007,26 +2007,60 @@ function drawFrameAndLabel() {
       ctx.restore();
     }
 
-    // Phase 10 Guided Tutorial Step & Elevation Progress bar
+    // Phase 10 & 12 Guided Tutorial Step & Elevation Progress bar
     const stepIndex = getCurrentTutorialStep();
-    ctx.fillStyle = "rgba(8, 16, 28, 0.8)";
-    ctx.strokeStyle = "rgba(70, 155, 205, 0.45)";
+    const totalSteps = TUTORIAL_STEPS.length;
+    ctx.fillStyle = "rgba(8, 16, 28, 0.84)";
+    ctx.strokeStyle =
+      levelCompleteTimer > 0
+        ? "rgba(95, 255, 185, 0.72)"
+        : "rgba(70, 155, 205, 0.5)";
     ctx.lineWidth = 1;
-    ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 22);
-    ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 22);
+    ctx.fillRect(96, 80, CANVAS_WIDTH - 192, 24);
+    ctx.strokeRect(96, 80, CANVAS_WIDTH - 192, 24);
+
+    // Compact tutorial step indicator pips (completed = green, active = cyan)
+    for (let i = 0; i < totalSteps; i++) {
+      const pipX = 108 + i * 11;
+      const pipY = 92;
+      ctx.beginPath();
+      ctx.arc(pipX, pipY, 3.2, 0, Math.PI * 2);
+      if (i < stepIndex || level1Complete) {
+        ctx.fillStyle = "#6cffbc";
+      } else if (i === stepIndex) {
+        ctx.fillStyle = "#5ee4ff";
+      } else {
+        ctx.fillStyle = "rgba(100, 132, 162, 0.45)";
+      }
+      ctx.fill();
+    }
 
     ctx.textBaseline = "middle";
-    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.textAlign = "left";
-    ctx.fillStyle = "#cdeeff";
-    ctx.fillText(TUTORIAL_STEPS[stepIndex], 108, 91);
+    ctx.fillStyle = "#79e4ff";
+    ctx.fillText(`(${stepIndex + 1}/${totalSteps})`, 166, 92);
+
+    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillStyle = "#d8f2ff";
+    ctx.fillText(TUTORIAL_STEPS[stepIndex], 200, 92);
+
+    // Slim elevation progress bar + numeric readout
+    const barW = 92;
+    const barH = 5;
+    const barX = CANVAS_WIDTH - 108 - barW - 144;
+    const barY = 90;
+    ctx.fillStyle = "rgba(26, 48, 72, 0.9)";
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = levelCompleteTimer > 0 ? "#6cffbc" : "#56dcff";
+    ctx.fillRect(barX, barY, barW * elevationProgress, barH);
 
     ctx.textAlign = "right";
     ctx.fillStyle = levelCompleteTimer > 0 ? "#75ffbe" : "#6edaff";
     ctx.fillText(
       `ELEVATION: ${elevationMeters.toFixed(1)} / ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`,
       CANVAS_WIDTH - 108,
-      91
+      92
     );
 
     // Subtle bottom controls hint bar inside the water channel edge
