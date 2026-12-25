@@ -634,7 +634,7 @@ function updatePolarityBridge() {
 function getCurrentTutorialStep() {
   if (!hasSelectedPositive) return 0;
   if (!hasSelectedNegative) return 1;
-  if (!matchDetected && !(hasMovedPositive && hasMovedNegative)) return 2;
+  if (!(hasMovedPositive && hasMovedNegative)) return 2;
   if (!bridgeActive) return 3;
   return 4;
 }
