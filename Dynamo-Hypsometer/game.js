@@ -661,7 +661,11 @@ function updatePolarityBridge() {
   bridgeDistance = Math.hypot(dx, dy);
 
   const wasActive = bridgeActive;
-  const validMatch = isOpposite && bridgeDistance <= BRIDGE_MAX_DISTANCE;
+  const keepLockedForCompletion =
+    activeLevel === 1 && (level1Complete || levelCompleteTimer > 0) && wasActive;
+  const validMatch =
+    keepLockedForCompletion ||
+    (isOpposite && bridgeDistance <= BRIDGE_MAX_DISTANCE);
 
   matchDetected = validMatch;
   bridgeActive = validMatch;
@@ -1725,7 +1729,11 @@ function drawPolarityBlock(block, time) {
 }
 
 function drawEnergyBridge(time) {
-  if (currentState !== GAME_STATE.STARTED || bridgeActivationProgress <= 0.01) {
+  if (
+    (currentState !== GAME_STATE.STARTED &&
+      currentState !== GAME_STATE.LEVEL_COMPLETE) ||
+    bridgeActivationProgress <= 0.01
+  ) {
     return;
   }
 
