@@ -6,7 +6,12 @@ const instructionsScreen = document.getElementById("instructionsScreen");
 const levelIntroScreen = document.getElementById("levelIntroScreen");
 const levelSelectScreen = document.getElementById("levelSelectScreen");
 const level2IntroScreen = document.getElementById("level2IntroScreen");
+const level2CompleteScreen = document.getElementById("level2CompleteScreen");
 const levelCompleteScreen = document.getElementById("levelCompleteScreen");
+const level2ScoreText = document.getElementById("level2ScoreText");
+const level2ContinueBtn = document.getElementById("level2ContinueBtn");
+const level2RestartBtn = document.getElementById("level2RestartBtn");
+const level2MenuBtn = document.getElementById("level2MenuBtn");
 const startBtn = document.getElementById("startBtn");
 const levelSelectBtn = document.getElementById("levelSelectBtn");
 const instructionsBtn = document.getElementById("instructionsBtn");
@@ -41,6 +46,7 @@ const GAME_STATE = {
   LEVEL_SELECT: "level_select",
   LEVEL_INTRO: "level_intro",
   LEVEL_2_INTRO: "level_2_intro",
+  LEVEL_2_COMPLETE: "level_2_complete",
   STARTED: "started",
   LEVEL_COMPLETE: "level_complete",
 };
@@ -193,6 +199,17 @@ let rightBridgeProgress = 0;
 let leftBridgeFlash = 0;
 let rightBridgeFlash = 0;
 
+// Phase 15 Level 2 backspin, timing & completion state
+let level2Complete = false;
+let level2ElapsedFrames = 0;
+let level2TimerActive = false;
+let level2FinalScore = 0;
+let backspinCycleTimer = 0;
+let backspinState = "normal"; // "normal" | "warning" | "active"
+const BACKSPIN_NORMAL_FRAMES = 360;  // 6s at 60fps
+const BACKSPIN_WARNING_FRAMES = 120; // 2s warning
+const BACKSPIN_ACTIVE_FRAMES = 120;  // 2s controlled backspin
+
 // Phase 10 & 11 progress persistence
 const PROGRESS_STORAGE_KEY = "dynamoHypsometerProgress";
 const LEVEL2_UNLOCK_KEY = "dynamoHypsometerLevel2Unlocked";
@@ -201,6 +218,7 @@ function loadProgress() {
   const defaults = {
     level1Completed: false,
     level2Unlocked: false,
+    level2Completed: false,
     bestElevation: 0,
     totalCompletedLevels: 0,
   };
@@ -211,6 +229,7 @@ function loadProgress() {
       return {
         level1Completed: Boolean(parsed.level1Completed),
         level2Unlocked: Boolean(parsed.level2Unlocked),
+        level2Completed: Boolean(parsed.level2Completed),
         bestElevation: Number(parsed.bestElevation) || 0,
         totalCompletedLevels: Number(parsed.totalCompletedLevels) || 0,
       };
@@ -220,6 +239,7 @@ function loadProgress() {
       return {
         level1Completed: true,
         level2Unlocked: true,
+        level2Completed: false,
         bestElevation: 12.0,
         totalCompletedLevels: 1,
       };
@@ -234,7 +254,9 @@ const gameProgress = loadProgress();
 let level2Unlocked = gameProgress.level2Unlocked;
 
 function saveProgress() {
-  gameProgress.totalCompletedLevels = gameProgress.level1Completed ? 1 : 0;
+  gameProgress.totalCompletedLevels =
+    (gameProgress.level1Completed ? 1 : 0) +
+    (gameProgress.level2Completed ? 1 : 0);
   level2Unlocked = gameProgress.level2Unlocked;
   try {
     window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(gameProgress));
@@ -266,7 +288,15 @@ function updateLevelSelectUI() {
   // Level 2 card
   level2Card.classList.remove("completed", "unlocked", "locked");
   level2StatusBadge.classList.remove("status-completed", "status-unlocked", "status-locked");
-  if (gameProgress.level2Unlocked) {
+  if (gameProgress.level2Completed) {
+    level2Card.classList.add("completed");
+    level2StatusBadge.classList.add("status-completed");
+    level2StatusBadge.textContent = "COMPLETED";
+    selectLevel2Btn.disabled = false;
+    selectLevel2Btn.textContent = "REPLAY";
+    selectLevel2Btn.classList.remove("secondary-btn");
+    selectLevel2Btn.classList.add("primary-btn");
+  } else if (gameProgress.level2Unlocked) {
     level2Card.classList.add("unlocked");
     level2StatusBadge.classList.add("status-unlocked");
     level2StatusBadge.textContent = "UNLOCKED";
@@ -458,6 +488,12 @@ function resetLevel2() {
   collisionFlashTimer = 0;
   leftLaneElevation = 0;
   rightLaneElevation = 0;
+  level2Complete = false;
+  level2ElapsedFrames = 0;
+  level2TimerActive = true;
+  level2FinalScore = 0;
+  backspinCycleTimer = 0;
+  backspinState = "normal";
   keysPressed.clear();
   isDragging = false;
 }
@@ -476,6 +512,7 @@ function setState(nextState) {
   const showLevelSelect = currentState === GAME_STATE.LEVEL_SELECT;
   const showLevelIntro = currentState === GAME_STATE.LEVEL_INTRO;
   const showLevel2Intro = currentState === GAME_STATE.LEVEL_2_INTRO;
+  const showLevel2Complete = currentState === GAME_STATE.LEVEL_2_COMPLETE;
   const showLevelComplete = currentState === GAME_STATE.LEVEL_COMPLETE;
 
   titleScreen.hidden = !showTitle;
@@ -502,6 +539,12 @@ function setState(nextState) {
     level2IntroScreen.classList.toggle("active", showLevel2Intro);
   }
 
+  if (level2CompleteScreen) {
+    level2CompleteScreen.hidden = !showLevel2Complete;
+    level2CompleteScreen.style.display = showLevel2Complete ? "flex" : "none";
+    level2CompleteScreen.classList.toggle("active", showLevel2Complete);
+  }
+
   levelCompleteScreen.hidden = !showLevelComplete;
   levelCompleteScreen.style.display = showLevelComplete ? "flex" : "none";
   levelCompleteScreen.classList.toggle("active", showLevelComplete);
@@ -518,6 +561,11 @@ function setState(nextState) {
     playLevelBtn.focus();
   } else if (showLevel2Intro) {
     level2BackBtn.focus();
+  } else if (showLevel2Complete) {
+    if (level2ScoreText) {
+      level2ScoreText.textContent = `Final Score: ${level2FinalScore}`;
+    }
+    if (level2ContinueBtn) level2ContinueBtn.focus();
   } else if (showLevelComplete) {
     completedElevationText.textContent = `Elevation Target: ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`;
     continueBtn.focus();
@@ -581,6 +629,25 @@ if (playLevel2Btn) {
     if (!gameProgress.level2Unlocked) return;
     resetLevel2();
     setState(GAME_STATE.STARTED);
+  });
+}
+
+if (level2ContinueBtn) {
+  level2ContinueBtn.addEventListener("click", () => {
+    setState(GAME_STATE.LEVEL_SELECT);
+  });
+}
+
+if (level2RestartBtn) {
+  level2RestartBtn.addEventListener("click", () => {
+    resetLevel2();
+    setState(GAME_STATE.STARTED);
+  });
+}
+
+if (level2MenuBtn) {
+  level2MenuBtn.addEventListener("click", () => {
+    setState(GAME_STATE.TITLE);
   });
 }
 
@@ -1004,6 +1071,60 @@ function updateLevel2DualBridges() {
   rightLaneElevation =
     Math.max(0, Math.min(1, (START_PLATFORM_Y - rightHighY) / (START_PLATFORM_Y - rightTargetCy))) *
     RIGHT_LANE_TARGET.targetMeters;
+
+  // Phase 15 timing & controlled backspin cycle
+  if (level2TimerActive && !level2Complete) {
+    level2ElapsedFrames += 1;
+
+    const totalCycle =
+      BACKSPIN_NORMAL_FRAMES +
+      BACKSPIN_WARNING_FRAMES +
+      BACKSPIN_ACTIVE_FRAMES;
+    backspinCycleTimer = (backspinCycleTimer + 1) % totalCycle;
+
+    if (backspinCycleTimer < BACKSPIN_NORMAL_FRAMES) {
+      backspinState = "normal";
+    } else if (
+      backspinCycleTimer <
+      BACKSPIN_NORMAL_FRAMES + BACKSPIN_WARNING_FRAMES
+    ) {
+      backspinState = "warning";
+    } else {
+      backspinState = "active";
+      // Gentle, fair backspin sway that never disconnects matched bridges
+      const activeBlk = level2Blocks[selectedLevel2BlockIndex];
+      if (!isDragging && activeBlk) {
+        const sway = Math.sin(backspinCycleTimer * 0.16) * 0.45;
+        activeBlk.x += sway;
+        clampBlockToBounds(activeBlk);
+      }
+    }
+  }
+
+  // Phase 15 Level 2 Completion condition: both targets reached & both bridges active
+  const leftTargetMet = leftLaneElevation >= LEFT_LANE_TARGET.targetMeters - 0.05;
+  const rightTargetMet = rightLaneElevation >= RIGHT_LANE_TARGET.targetMeters - 0.05;
+  if (
+    !level2Complete &&
+    leftTargetMet &&
+    rightTargetMet &&
+    leftBridgeActive &&
+    rightBridgeActive
+  ) {
+    level2Complete = true;
+    level2TimerActive = false;
+    backspinState = "normal";
+    const elapsedSeconds = Math.floor(level2ElapsedFrames / 60);
+    level2FinalScore = Math.max(100, 1000 - elapsedSeconds * 5);
+    gameProgress.level2Completed = true;
+    gameProgress.bestElevation = Math.max(
+      gameProgress.bestElevation,
+      RIGHT_LANE_TARGET.targetMeters
+    );
+    saveProgress();
+    updateLevelSelectUI();
+    setState(GAME_STATE.LEVEL_2_COMPLETE);
+  }
 }
 
   updatePolarityBridge();
@@ -2522,7 +2643,25 @@ function drawFrameAndLabel() {
         92
       );
 
-      if (leftBridgeActive && rightBridgeActive) {
+      if (backspinState === "warning") {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.fillStyle = "#ffcb66";
+        ctx.shadowColor = "#ff9922";
+        ctx.shadowBlur = 10;
+        ctx.fillText("WARNING: BACKSPIN INCOMING", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 36);
+        ctx.restore();
+      } else if (backspinState === "active") {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.fillStyle = "#ff8559";
+        ctx.shadowColor = "#ff5522";
+        ctx.shadowBlur = 12;
+        ctx.fillText("BACKSPIN ACTIVE \u2014 HOLD POSITION", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 36);
+        ctx.restore();
+      } else if (leftBridgeActive && rightBridgeActive) {
         ctx.save();
         ctx.textAlign = "center";
         ctx.font = '800 13px system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -2532,6 +2671,18 @@ function drawFrameAndLabel() {
         ctx.fillText("BOTH BRIDGES ACTIVE", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 36);
         ctx.restore();
       }
+
+      // Overall progress & timer readout centered in the top Level 2 bar
+      const overallPct = Math.round(
+        ((leftLaneElevation / LEFT_LANE_TARGET.targetMeters) * 0.5 +
+          (rightLaneElevation / RIGHT_LANE_TARGET.targetMeters) * 0.5) *
+          100
+      );
+      const secs = Math.floor(level2ElapsedFrames / 60);
+      ctx.textAlign = "center";
+      ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillStyle = "#c8ecff";
+      ctx.fillText(`PROGRESS: ${overallPct}%  |  TIME: ${secs}s`, CANVAS_WIDTH / 2, 92);
     }
 
     // Subtle bottom controls hint bar inside the water channel edge
