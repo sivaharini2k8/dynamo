@@ -35,6 +35,9 @@
             <button id="startBtn" class="menu-btn primary-btn" type="button" role="menuitem">
               START GAME
             </button>
+            <button id="levelSelectBtn" class="menu-btn secondary-btn" type="button" role="menuitem">
+              LEVEL SELECT
+            </button>
             <button id="instructionsBtn" class="menu-btn secondary-btn" type="button" role="menuitem">
               INSTRUCTIONS
             </button>
@@ -75,6 +78,60 @@
             </button>
             <button id="levelBackBtn" class="menu-btn secondary-btn" type="button">
               BACK
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Select Overlay -->
+      <section id="levelSelectScreen" class="overlay-screen" aria-label="Level selection" hidden>
+        <div class="instructions-panel level-select-panel">
+          <h2 class="panel-heading">LEVEL SELECT</h2>
+          <p id="progressSummary" class="progress-summary">Completed: 0 / 2 &bull; Best Elevation: 0.0 m</p>
+
+          <div class="level-cards">
+            <div id="level1Card" class="level-card unlocked">
+              <div class="card-top">
+                <span class="card-level">LEVEL 1</span>
+                <span id="level1StatusBadge" class="card-status status-unlocked">UNLOCKED</span>
+              </div>
+              <h3 class="card-title">TURBINE TRAINING</h3>
+              <p class="card-difficulty">Difficulty: EASY</p>
+              <button id="selectLevel1Btn" class="menu-btn primary-btn card-btn" type="button">
+                PLAY
+              </button>
+            </div>
+
+            <div id="level2Card" class="level-card locked">
+              <div class="card-top">
+                <span class="card-level">LEVEL 2</span>
+                <span id="level2StatusBadge" class="card-status status-locked">LOCKED</span>
+              </div>
+              <h3 class="card-title">SPLIT-LANE CHALLENGE</h3>
+              <p class="card-difficulty">Difficulty: MEDIUM</p>
+              <button id="selectLevel2Btn" class="menu-btn secondary-btn card-btn" type="button" disabled>
+                LOCKED
+              </button>
+            </div>
+          </div>
+
+          <button id="levelSelectBackBtn" class="menu-btn secondary-btn" type="button">
+            BACK TO MENU
+          </button>
+        </div>
+      </section>
+
+      <!-- Level 2 Unlocked Placeholder Overlay -->
+      <section id="level2IntroScreen" class="overlay-screen" aria-label="Level 2 preview" hidden>
+        <div class="instructions-panel">
+          <span class="level-badge">DIFFICULTY: MEDIUM</span>
+          <h2 class="panel-heading">LEVEL 2 &ndash; SPLIT-LANE CHALLENGE</h2>
+          <p class="level-objective">
+            Level 2 is unlocked! Split-lane challenge gameplay will be added in the next phase.
+          </p>
+          <div class="menu-buttons">
+            <button id="level2BackBtn" class="menu-btn secondary-btn" type="button">
+              BACK TO LEVEL SELECT
             </button>
           </div>
         </div>

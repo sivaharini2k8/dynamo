@@ -4,12 +4,24 @@ const ctx = canvas.getContext("2d");
 const titleScreen = document.getElementById("titleScreen");
 const instructionsScreen = document.getElementById("instructionsScreen");
 const levelIntroScreen = document.getElementById("levelIntroScreen");
+const levelSelectScreen = document.getElementById("levelSelectScreen");
+const level2IntroScreen = document.getElementById("level2IntroScreen");
 const levelCompleteScreen = document.getElementById("levelCompleteScreen");
 const startBtn = document.getElementById("startBtn");
+const levelSelectBtn = document.getElementById("levelSelectBtn");
 const instructionsBtn = document.getElementById("instructionsBtn");
 const backBtn = document.getElementById("backBtn");
 const playLevelBtn = document.getElementById("playLevelBtn");
 const levelBackBtn = document.getElementById("levelBackBtn");
+const levelSelectBackBtn = document.getElementById("levelSelectBackBtn");
+const selectLevel1Btn = document.getElementById("selectLevel1Btn");
+const selectLevel2Btn = document.getElementById("selectLevel2Btn");
+const level1Card = document.getElementById("level1Card");
+const level2Card = document.getElementById("level2Card");
+const level1StatusBadge = document.getElementById("level1StatusBadge");
+const level2StatusBadge = document.getElementById("level2StatusBadge");
+const progressSummary = document.getElementById("progressSummary");
+const level2BackBtn = document.getElementById("level2BackBtn");
 const continueBtn = document.getElementById("continueBtn");
 const replayLevelBtn = document.getElementById("replayLevelBtn");
 const mainMenuBtn = document.getElementById("mainMenuBtn");
@@ -25,14 +37,16 @@ canvas.height = CANVAS_HEIGHT;
 const GAME_STATE = {
   TITLE: "title",
   INSTRUCTIONS: "instructions",
+  LEVEL_SELECT: "level_select",
   LEVEL_INTRO: "level_intro",
+  LEVEL_2_INTRO: "level_2_intro",
   STARTED: "started",
   LEVEL_COMPLETE: "level_complete",
 };
 
 let currentState = GAME_STATE.TITLE;
 let selectedMenuIndex = 0;
-const titleButtons = [startBtn, instructionsBtn];
+const titleButtons = [startBtn, levelSelectBtn, instructionsBtn];
 let animationFrameId = null;
 
 // Phase 7 input & movement state
@@ -65,13 +79,96 @@ const bridgeParticles = Array.from({ length: 12 }, (_, i) => ({
   direction: i % 2 === 0 ? 1 : -1,
 }));
 
-// Phase 10 Level 1 guided starter stage state
+// Phase 10 & 11 progress persistence
+const PROGRESS_STORAGE_KEY = "dynamoHypsometerProgress";
 const LEVEL2_UNLOCK_KEY = "dynamoHypsometerLevel2Unlocked";
-let level2Unlocked = false;
-try {
-  level2Unlocked = window.localStorage.getItem(LEVEL2_UNLOCK_KEY) === "true";
-} catch (err) {
-  level2Unlocked = false;
+
+function loadProgress() {
+  const defaults = {
+    level1Completed: false,
+    level2Unlocked: false,
+    bestElevation: 0,
+    totalCompletedLevels: 0,
+  };
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        level1Completed: Boolean(parsed.level1Completed),
+        level2Unlocked: Boolean(parsed.level2Unlocked),
+        bestElevation: Number(parsed.bestElevation) || 0,
+        totalCompletedLevels: Number(parsed.totalCompletedLevels) || 0,
+      };
+    }
+    // Preserve prior Phase 10 unlock flag if present
+    if (window.localStorage.getItem(LEVEL2_UNLOCK_KEY) === "true") {
+      return {
+        level1Completed: true,
+        level2Unlocked: true,
+        bestElevation: 12.0,
+        totalCompletedLevels: 1,
+      };
+    }
+  } catch (err) {
+    return defaults;
+  }
+  return defaults;
+}
+
+const gameProgress = loadProgress();
+let level2Unlocked = gameProgress.level2Unlocked;
+
+function saveProgress() {
+  gameProgress.totalCompletedLevels = gameProgress.level1Completed ? 1 : 0;
+  level2Unlocked = gameProgress.level2Unlocked;
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(gameProgress));
+    window.localStorage.setItem(LEVEL2_UNLOCK_KEY, String(gameProgress.level2Unlocked));
+  } catch (err) {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function updateLevelSelectUI() {
+  if (!progressSummary) return;
+  progressSummary.textContent = `Completed: ${gameProgress.totalCompletedLevels} / 2 \u2022 Best Elevation: ${gameProgress.bestElevation.toFixed(1)} m`;
+
+  // Level 1 card
+  level1Card.classList.remove("completed", "unlocked", "locked");
+  level1StatusBadge.classList.remove("status-completed", "status-unlocked", "status-locked");
+  if (gameProgress.level1Completed) {
+    level1Card.classList.add("completed");
+    level1StatusBadge.classList.add("status-completed");
+    level1StatusBadge.textContent = "COMPLETED";
+    selectLevel1Btn.textContent = "REPLAY";
+  } else {
+    level1Card.classList.add("unlocked");
+    level1StatusBadge.classList.add("status-unlocked");
+    level1StatusBadge.textContent = "UNLOCKED";
+    selectLevel1Btn.textContent = "PLAY";
+  }
+
+  // Level 2 card
+  level2Card.classList.remove("completed", "unlocked", "locked");
+  level2StatusBadge.classList.remove("status-completed", "status-unlocked", "status-locked");
+  if (gameProgress.level2Unlocked) {
+    level2Card.classList.add("unlocked");
+    level2StatusBadge.classList.add("status-unlocked");
+    level2StatusBadge.textContent = "UNLOCKED";
+    selectLevel2Btn.disabled = false;
+    selectLevel2Btn.textContent = "ENTER LEVEL";
+    selectLevel2Btn.classList.remove("secondary-btn");
+    selectLevel2Btn.classList.add("primary-btn");
+  } else {
+    level2Card.classList.add("locked");
+    level2StatusBadge.classList.add("status-locked");
+    level2StatusBadge.textContent = "LOCKED";
+    selectLevel2Btn.disabled = true;
+    selectLevel2Btn.textContent = "LOCKED";
+    selectLevel2Btn.classList.remove("primary-btn");
+    selectLevel2Btn.classList.add("secondary-btn");
+  }
 }
 let hasSelectedPositive = false;
 let hasSelectedNegative = false;
@@ -229,7 +326,9 @@ function setState(nextState) {
 
   const showTitle = currentState === GAME_STATE.TITLE;
   const showInstructions = currentState === GAME_STATE.INSTRUCTIONS;
+  const showLevelSelect = currentState === GAME_STATE.LEVEL_SELECT;
   const showLevelIntro = currentState === GAME_STATE.LEVEL_INTRO;
+  const showLevel2Intro = currentState === GAME_STATE.LEVEL_2_INTRO;
   const showLevelComplete = currentState === GAME_STATE.LEVEL_COMPLETE;
 
   titleScreen.hidden = !showTitle;
@@ -240,9 +339,21 @@ function setState(nextState) {
   instructionsScreen.style.display = showInstructions ? "flex" : "none";
   instructionsScreen.classList.toggle("active", showInstructions);
 
+  if (levelSelectScreen) {
+    levelSelectScreen.hidden = !showLevelSelect;
+    levelSelectScreen.style.display = showLevelSelect ? "flex" : "none";
+    levelSelectScreen.classList.toggle("active", showLevelSelect);
+  }
+
   levelIntroScreen.hidden = !showLevelIntro;
   levelIntroScreen.style.display = showLevelIntro ? "flex" : "none";
   levelIntroScreen.classList.toggle("active", showLevelIntro);
+
+  if (level2IntroScreen) {
+    level2IntroScreen.hidden = !showLevel2Intro;
+    level2IntroScreen.style.display = showLevel2Intro ? "flex" : "none";
+    level2IntroScreen.classList.toggle("active", showLevel2Intro);
+  }
 
   levelCompleteScreen.hidden = !showLevelComplete;
   levelCompleteScreen.style.display = showLevelComplete ? "flex" : "none";
@@ -253,17 +364,27 @@ function setState(nextState) {
     titleButtons[selectedMenuIndex].focus();
   } else if (showInstructions) {
     backBtn.focus();
+  } else if (showLevelSelect) {
+    updateLevelSelectUI();
+    selectLevel1Btn.focus();
   } else if (showLevelIntro) {
     playLevelBtn.focus();
+  } else if (showLevel2Intro) {
+    level2BackBtn.focus();
   } else if (showLevelComplete) {
     completedElevationText.textContent = `Elevation Target: ${ELEVATION_TARGET.targetMeters.toFixed(1)} m`;
     continueBtn.focus();
   } else {
     startBtn.blur();
+    if (levelSelectBtn) levelSelectBtn.blur();
     instructionsBtn.blur();
     backBtn.blur();
     playLevelBtn.blur();
     levelBackBtn.blur();
+    if (levelSelectBackBtn) levelSelectBackBtn.blur();
+    if (selectLevel1Btn) selectLevel1Btn.blur();
+    if (selectLevel2Btn) selectLevel2Btn.blur();
+    if (level2BackBtn) level2BackBtn.blur();
     continueBtn.blur();
     replayLevelBtn.blur();
     if (mainMenuBtn) mainMenuBtn.blur();
@@ -275,6 +396,38 @@ function setState(nextState) {
 startBtn.addEventListener("click", () => {
   setState(GAME_STATE.LEVEL_INTRO);
 });
+
+if (levelSelectBtn) {
+  levelSelectBtn.addEventListener("click", () => {
+    setState(GAME_STATE.LEVEL_SELECT);
+  });
+}
+
+if (levelSelectBackBtn) {
+  levelSelectBackBtn.addEventListener("click", () => {
+    setState(GAME_STATE.TITLE);
+  });
+}
+
+if (selectLevel1Btn) {
+  selectLevel1Btn.addEventListener("click", () => {
+    resetLevel1();
+    setState(GAME_STATE.LEVEL_INTRO);
+  });
+}
+
+if (selectLevel2Btn) {
+  selectLevel2Btn.addEventListener("click", () => {
+    if (!gameProgress.level2Unlocked) return;
+    setState(GAME_STATE.LEVEL_2_INTRO);
+  });
+}
+
+if (level2BackBtn) {
+  level2BackBtn.addEventListener("click", () => {
+    setState(GAME_STATE.LEVEL_SELECT);
+  });
+}
 
 instructionsBtn.addEventListener("click", () => {
   setState(GAME_STATE.INSTRUCTIONS);
@@ -294,7 +447,7 @@ levelBackBtn.addEventListener("click", () => {
 });
 
 continueBtn.addEventListener("click", () => {
-  setState(GAME_STATE.TITLE);
+  setState(GAME_STATE.LEVEL_SELECT);
 });
 
 replayLevelBtn.addEventListener("click", () => {
@@ -500,12 +653,14 @@ function triggerLevel1Complete() {
   level1Complete = true;
   elevationProgress = 1;
   elevationMeters = ELEVATION_TARGET.targetMeters;
-  level2Unlocked = true;
-  try {
-    window.localStorage.setItem(LEVEL2_UNLOCK_KEY, "true");
-  } catch (err) {
-    // Ignore storage errors in restricted contexts
-  }
+  gameProgress.level1Completed = true;
+  gameProgress.level2Unlocked = true;
+  gameProgress.bestElevation = Math.max(
+    gameProgress.bestElevation,
+    ELEVATION_TARGET.targetMeters
+  );
+  saveProgress();
+  updateLevelSelectUI();
   setState(GAME_STATE.LEVEL_COMPLETE);
 }
 
