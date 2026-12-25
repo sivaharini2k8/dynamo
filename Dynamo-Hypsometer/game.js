@@ -711,6 +711,9 @@ function triggerLevel1Complete() {
   level1Complete = true;
   elevationProgress = 1;
   elevationMeters = ELEVATION_TARGET.targetMeters;
+  matchDetected = true;
+  bridgeActive = true;
+  bridgeActivationProgress = 1;
   gameProgress.level1Completed = true;
   gameProgress.level2Unlocked = true;
   gameProgress.bestElevation = Math.max(
@@ -741,6 +744,9 @@ function updateLevel1Elevation() {
   if (targetReached) {
     elevationProgress = 1;
     elevationMeters = ELEVATION_TARGET.targetMeters;
+    matchDetected = true;
+    bridgeActive = true;
+    bridgeActivationProgress = 1;
     levelCompleteTimer += 1;
     if (levelCompleteTimer >= 6) {
       triggerLevel1Complete();
