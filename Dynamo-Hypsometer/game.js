@@ -110,7 +110,7 @@ let leftLaneElevation = 0;
 let rightLaneElevation = 0;
 
 // Phase 14 Level 2 dual-lane independent polarity blocks & bridge states
-const LANE_BRIDGE_MAX_DISTANCE = 260;
+const LANE_BRIDGE_MAX_DISTANCE = 300;
 const LEFT_LANE_MIN_X = 84;
 const LEFT_LANE_MAX_X = CANVAS_WIDTH / 2 - 6;
 const RIGHT_LANE_MIN_X = CANVAS_WIDTH / 2 + 6;
@@ -1102,8 +1102,8 @@ function updateLevel2DualBridges() {
   }
 
   // Phase 15 Level 2 Completion condition: both targets reached & both bridges active
-  const leftTargetMet = leftLaneElevation >= LEFT_LANE_TARGET.targetMeters - 0.05;
-  const rightTargetMet = rightLaneElevation >= RIGHT_LANE_TARGET.targetMeters - 0.05;
+  const leftTargetMet = leftLaneElevation >= LEFT_LANE_TARGET.targetMeters - 0.1;
+  const rightTargetMet = rightLaneElevation >= RIGHT_LANE_TARGET.targetMeters - 0.1;
   if (
     !level2Complete &&
     leftTargetMet &&
