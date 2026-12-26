@@ -11,6 +11,13 @@
     <div class="game-container">
       <canvas id="gameCanvas" width="900" height="600" aria-label="Dynamo Hypsometer game canvas"></canvas>
 
+      <!-- Audio Controls (Phase 17) -->
+      <div class="audio-controls" aria-label="Audio controls">
+        <button id="musicToggleBtn" class="audio-btn" type="button" title="Toggle background music">MUSIC: ON</button>
+        <button id="sfxToggleBtn" class="audio-btn" type="button" title="Toggle sound effects">SFX: ON</button>
+        <input id="volumeSlider" class="volume-slider" type="range" min="0" max="100" value="50" aria-label="Master volume">
+      </div>
+
       <!-- Title Screen Overlay -->
       <section id="titleScreen" class="overlay-screen active" aria-label="Title screen">
         <div class="title-panel">

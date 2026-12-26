@@ -12,6 +12,9 @@ const level2ScoreText = document.getElementById("level2ScoreText");
 const level2ContinueBtn = document.getElementById("level2ContinueBtn");
 const level2RestartBtn = document.getElementById("level2RestartBtn");
 const level2MenuBtn = document.getElementById("level2MenuBtn");
+const musicToggleBtn = document.getElementById("musicToggleBtn");
+const sfxToggleBtn = document.getElementById("sfxToggleBtn");
+const volumeSlider = document.getElementById("volumeSlider");
 const startBtn = document.getElementById("startBtn");
 const levelSelectBtn = document.getElementById("levelSelectBtn");
 const instructionsBtn = document.getElementById("instructionsBtn");
@@ -209,6 +212,197 @@ let backspinState = "normal"; // "normal" | "warning" | "active"
 const BACKSPIN_NORMAL_FRAMES = 360;  // 6s at 60fps
 const BACKSPIN_WARNING_FRAMES = 120; // 2s warning
 const BACKSPIN_ACTIVE_FRAMES = 120;  // 2s controlled backspin
+
+// Phase 17 Web Audio API engine & preferences
+const AUDIO_STORAGE_KEY = "dynamoHypsometerAudio";
+const audioPrefs = {
+  musicEnabled: true,
+  sfxEnabled: true,
+  volume: 0.5,
+};
+try {
+  const savedAudio = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+  if (savedAudio) {
+    const parsed = JSON.parse(savedAudio);
+    if (typeof parsed.musicEnabled === "boolean") audioPrefs.musicEnabled = parsed.musicEnabled;
+    if (typeof parsed.sfxEnabled === "boolean") audioPrefs.sfxEnabled = parsed.sfxEnabled;
+    if (typeof parsed.volume === "number") audioPrefs.volume = Math.max(0, Math.min(1, parsed.volume));
+  }
+} catch (err) {
+  // Ignore storage errors
+}
+
+let audioCtx = null;
+let musicGainNode = null;
+let musicOscA = null;
+let musicOscB = null;
+let musicStarted = false;
+
+function saveAudioPrefs() {
+  try {
+    window.localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(audioPrefs));
+  } catch (err) {
+    // Ignore storage errors
+  }
+}
+
+function updateAudioUI() {
+  if (musicToggleBtn) {
+    musicToggleBtn.textContent = audioPrefs.musicEnabled ? "MUSIC: ON" : "MUSIC: OFF";
+    musicToggleBtn.classList.toggle("is-off", !audioPrefs.musicEnabled);
+  }
+  if (sfxToggleBtn) {
+    sfxToggleBtn.textContent = audioPrefs.sfxEnabled ? "SFX: ON" : "SFX: OFF";
+    sfxToggleBtn.classList.toggle("is-off", !audioPrefs.sfxEnabled);
+  }
+  if (volumeSlider) {
+    volumeSlider.value = String(Math.round(audioPrefs.volume * 100));
+  }
+}
+
+function ensureAudioContext() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    audioCtx = new Ctx();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  if (!musicStarted && audioCtx) {
+    musicGainNode = audioCtx.createGain();
+    musicGainNode.gain.value = audioPrefs.musicEnabled ? audioPrefs.volume * 0.08 : 0;
+    musicGainNode.connect(audioCtx.destination);
+
+    musicOscA = audioCtx.createOscillator();
+    musicOscA.type = "sine";
+    musicOscA.frequency.value = 110; // Calm low A2 drone
+
+    musicOscB = audioCtx.createOscillator();
+    musicOscB.type = "triangle";
+    musicOscB.frequency.value = 164.81; // Soft E3 fifth
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 280;
+
+    musicOscA.connect(filter);
+    musicOscB.connect(filter);
+    filter.connect(musicGainNode);
+    musicOscA.start();
+    musicOscB.start();
+    musicStarted = true;
+  }
+  if (musicGainNode && audioCtx) {
+    musicGainNode.gain.setTargetAtTime(
+      audioPrefs.musicEnabled ? audioPrefs.volume * 0.08 : 0,
+      audioCtx.currentTime,
+      0.15
+    );
+  }
+  return audioCtx;
+}
+
+function playSfx(type) {
+  if (!audioPrefs.sfxEnabled || audioPrefs.volume <= 0) return;
+  const ctxAudio = ensureAudioContext();
+  if (!ctxAudio) return;
+
+  const now = ctxAudio.currentTime;
+  const osc = ctxAudio.createOscillator();
+  const gain = ctxAudio.createGain();
+  osc.connect(gain);
+  gain.connect(ctxAudio.destination);
+
+  const vol = audioPrefs.volume * 0.14;
+  if (type === "click") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.06);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  } else if (type === "select") {
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.08);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  } else if (type === "bridgeOn") {
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(330, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.22);
+    gain.gain.setValueAtTime(vol * 1.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  } else if (type === "bridgeOff") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.18);
+    gain.gain.setValueAtTime(vol * 0.9, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  } else if (type === "warning") {
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.setValueAtTime(200, now + 0.12);
+    gain.gain.setValueAtTime(vol * 0.65, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  } else if (type === "complete") {
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(392, now);
+    osc.frequency.setValueAtTime(523.25, now + 0.12);
+    osc.frequency.setValueAtTime(659.25, now + 0.24);
+    gain.gain.setValueAtTime(vol * 1.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
+}
+
+if (musicToggleBtn) {
+  musicToggleBtn.addEventListener("click", () => {
+    audioPrefs.musicEnabled = !audioPrefs.musicEnabled;
+    ensureAudioContext();
+    saveAudioPrefs();
+    updateAudioUI();
+  });
+}
+
+if (sfxToggleBtn) {
+  sfxToggleBtn.addEventListener("click", () => {
+    audioPrefs.sfxEnabled = !audioPrefs.sfxEnabled;
+    saveAudioPrefs();
+    updateAudioUI();
+    if (audioPrefs.sfxEnabled) playSfx("click");
+  });
+}
+
+if (volumeSlider) {
+  volumeSlider.addEventListener("input", () => {
+    audioPrefs.volume = Number(volumeSlider.value) / 100;
+    ensureAudioContext();
+    saveAudioPrefs();
+  });
+}
+
+updateAudioUI();
+
+// Floating water droplet particles along the water channel surface
+const waterDroplets = Array.from({ length: 14 }, (_, i) => ({
+  x: 110 + ((i * 51) % (CANVAS_WIDTH - 220)),
+  y: WATER_LEVEL - 4 - (i % 4) * 6,
+  vy: 0.22 + (i % 3) * 0.12,
+  life: (i % 10) / 10,
+  size: 1.4 + (i % 2) * 0.9,
+}));
 
 // Phase 16 flywheel rotation physics, torque & spark effects
 let flywheelAngle = 0;
@@ -931,6 +1125,7 @@ function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
 function triggerLevel1Complete() {
   if (level1Complete) return;
   level1Complete = true;
+  playSfx("complete");
   elevationProgress = 1;
   elevationMeters = ELEVATION_TARGET.targetMeters;
   matchDetected = true;
@@ -1126,6 +1321,7 @@ function updateLevel2DualBridges() {
     level2Complete = true;
     level2TimerActive = false;
     backspinState = "normal";
+    playSfx("complete");
     const elapsedSeconds = Math.floor(level2ElapsedFrames / 60);
     level2FinalScore = Math.max(100, 1000 - elapsedSeconds * 5);
     gameProgress.level2Completed = true;
@@ -2469,7 +2665,23 @@ function drawGlowingParticles(time) {
     ctx.fill();
   });
 
-  if (currentState === GAME_STATE.LEVEL_COMPLETE) {
+  // Floating water droplets above the water channel surface
+  waterDroplets.forEach((d) => {
+    d.y -= d.vy;
+    d.life += 0.012;
+    if (d.life >= 1 || d.y < WATER_LEVEL - 46) {
+      d.life = 0;
+      d.y = WATER_LEVEL - 2;
+      d.x = 100 + Math.random() * (CANVAS_WIDTH - 200);
+    }
+    const alpha = Math.sin(d.life * Math.PI) * 0.55;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(120, 232, 255, ${alpha})`;
+    ctx.fill();
+  });
+
+  if (currentState === GAME_STATE.LEVEL_COMPLETE || currentState === GAME_STATE.LEVEL_2_COMPLETE) {
     celebrationParticles.forEach((cp) => {
       cp.x += cp.vx;
       cp.y += cp.vy;
