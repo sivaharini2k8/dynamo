@@ -416,6 +416,22 @@ const torqueSparks = Array.from({ length: 10 }, (_, i) => ({
   color: i % 2 === 0 ? "#ffe07d" : "#ff8b4d",
 }));
 
+// Phase 18 live score & timer tracking
+let level1ElapsedFrames = 0;
+let level1Score = 0;
+let level1MatchAwarded = false;
+let level1BridgeAwarded = false;
+let level2Score = 0;
+let level2LeftBridgeAwarded = false;
+let level2RightBridgeAwarded = false;
+
+function formatTimeMMSS(frames) {
+  const totalSeconds = Math.floor(frames / 60);
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 // Phase 10 & 11 progress persistence
 const PROGRESS_STORAGE_KEY = "dynamoHypsometerProgress";
 const LEVEL2_UNLOCK_KEY = "dynamoHypsometerLevel2Unlocked";
@@ -426,6 +442,8 @@ function loadProgress() {
     level2Unlocked: false,
     level2Completed: false,
     bestElevation: 0,
+    bestScoreLevel1: 0,
+    bestScoreLevel2: 0,
     totalCompletedLevels: 0,
   };
   try {
@@ -437,6 +455,8 @@ function loadProgress() {
         level2Unlocked: Boolean(parsed.level2Unlocked),
         level2Completed: Boolean(parsed.level2Completed),
         bestElevation: Number(parsed.bestElevation) || 0,
+        bestScoreLevel1: Number(parsed.bestScoreLevel1) || 0,
+        bestScoreLevel2: Number(parsed.bestScoreLevel2) || 0,
         totalCompletedLevels: Number(parsed.totalCompletedLevels) || 0,
       };
     }
@@ -662,6 +682,10 @@ function resetLevel1() {
   elevationMeters = 0;
   levelCompleteTimer = 0;
   level1Complete = false;
+  level1ElapsedFrames = 0;
+  level1Score = 0;
+  level1MatchAwarded = false;
+  level1BridgeAwarded = false;
   keysPressed.clear();
   isDragging = false;
 }
@@ -698,6 +722,9 @@ function resetLevel2() {
   level2ElapsedFrames = 0;
   level2TimerActive = true;
   level2FinalScore = 0;
+  level2Score = 0;
+  level2LeftBridgeAwarded = false;
+  level2RightBridgeAwarded = false;
   backspinCycleTimer = 0;
   backspinState = "normal";
   keysPressed.clear();
@@ -1131,11 +1158,16 @@ function triggerLevel1Complete() {
   matchDetected = true;
   bridgeActive = true;
   bridgeActivationProgress = 1;
+  level1Score += 500;
   gameProgress.level1Completed = true;
   gameProgress.level2Unlocked = true;
   gameProgress.bestElevation = Math.max(
     gameProgress.bestElevation,
     ELEVATION_TARGET.targetMeters
+  );
+  gameProgress.bestScoreLevel1 = Math.max(
+    gameProgress.bestScoreLevel1 || 0,
+    level1Score
   );
   saveProgress();
   updateLevelSelectUI();
@@ -1144,6 +1176,16 @@ function triggerLevel1Complete() {
 
 function updateLevel1Elevation() {
   if (level1Complete) return;
+  level1ElapsedFrames += 1;
+
+  if (matchDetected && !level1MatchAwarded) {
+    level1MatchAwarded = true;
+    level1Score += 100;
+  }
+  if (bridgeActive && !level1BridgeAwarded) {
+    level1BridgeAwarded = true;
+    level1Score += 200;
+  }
 
   const p = getBlockCenter(positiveBlock, false);
   const n = getBlockCenter(negativeBlock, false);
@@ -1308,6 +1350,15 @@ function updateLevel2DualBridges() {
     }
   }
 
+  if (leftBridgeActive && !level2LeftBridgeAwarded) {
+    level2LeftBridgeAwarded = true;
+    level2Score += 200;
+  }
+  if (rightBridgeActive && !level2RightBridgeAwarded) {
+    level2RightBridgeAwarded = true;
+    level2Score += 200;
+  }
+
   // Phase 15 Level 2 Completion condition: both targets reached & both bridges active
   const leftTargetMet = leftLaneElevation >= LEFT_LANE_TARGET.targetMeters - 0.1;
   const rightTargetMet = rightLaneElevation >= RIGHT_LANE_TARGET.targetMeters - 0.1;
@@ -1323,11 +1374,18 @@ function updateLevel2DualBridges() {
     backspinState = "normal";
     playSfx("complete");
     const elapsedSeconds = Math.floor(level2ElapsedFrames / 60);
-    level2FinalScore = Math.max(100, 1000 - elapsedSeconds * 5);
+    level2FinalScore = Math.max(
+      100,
+      level2Score + 600 - elapsedSeconds * 2
+    );
     gameProgress.level2Completed = true;
     gameProgress.bestElevation = Math.max(
       gameProgress.bestElevation,
       RIGHT_LANE_TARGET.targetMeters
+    );
+    gameProgress.bestScoreLevel2 = Math.max(
+      gameProgress.bestScoreLevel2 || 0,
+      level2FinalScore
     );
     saveProgress();
     updateLevelSelectUI();
@@ -2945,6 +3003,24 @@ function drawFrameAndLabel() {
     ctx.fillRect(tBarX, tBarY, tBarW, tBarH);
     ctx.fillStyle = torqueIntensity > 0.65 ? "#ff7b3b" : "#44d4ff";
     ctx.fillRect(tBarX, tBarY, tBarW * torqueIntensity, tBarH);
+
+    // Phase 18 bottom-right live score, best score & MM:SS timer readout
+    const curScore = activeLevel === 1 ? level1Score : level2Score;
+    const bestScore =
+      activeLevel === 1
+        ? gameProgress.bestScoreLevel1 || 0
+        : gameProgress.bestScoreLevel2 || 0;
+    const elapsedStr = formatTimeMMSS(
+      activeLevel === 1 ? level1ElapsedFrames : level2ElapsedFrames
+    );
+    ctx.textAlign = "right";
+    ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillStyle = "#9be8ff";
+    ctx.fillText(
+      `LVL ${activeLevel}  |  SCORE: ${curScore}  |  BEST: ${bestScore}  |  ${elapsedStr}`,
+      CANVAS_WIDTH - 96,
+      CANVAS_HEIGHT - 16
+    );
 
     // Subtle bottom controls hint bar inside the water channel edge
     ctx.textAlign = "center";
