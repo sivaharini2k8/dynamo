@@ -11,8 +11,9 @@
     <div class="game-container">
       <canvas id="gameCanvas" width="900" height="600" aria-label="Dynamo Hypsometer game canvas"></canvas>
 
-      <!-- Audio Controls (Phase 17) -->
-      <div class="audio-controls" aria-label="Audio controls">
+      <!-- Audio & Pause Controls (Phase 17 & 19) -->
+      <div class="audio-controls" aria-label="Game and audio controls">
+        <button id="pauseBtn" class="audio-btn" type="button" title="Pause game (P)" hidden>PAUSE</button>
         <button id="musicToggleBtn" class="audio-btn" type="button" title="Toggle background music">MUSIC: ON</button>
         <button id="sfxToggleBtn" class="audio-btn" type="button" title="Toggle sound effects">SFX: ON</button>
         <input id="volumeSlider" class="volume-slider" type="range" min="0" max="100" value="50" aria-label="Master volume">
@@ -164,6 +165,32 @@
             <button id="level2MenuBtn" class="menu-btn secondary-btn" type="button">
               MAIN MENU
             </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay (Phase 19) -->
+      <section id="pauseScreen" class="overlay-screen" aria-label="Game paused" hidden>
+        <div class="instructions-panel">
+          <h2 class="panel-heading">PAUSED</h2>
+          <p class="level-objective">Gameplay frozen. Press P or click Resume to continue.</p>
+          <div class="menu-buttons">
+            <button id="resumeBtn" class="menu-btn primary-btn" type="button">RESUME</button>
+            <button id="pauseRestartBtn" class="menu-btn secondary-btn" type="button">RESTART LEVEL</button>
+            <button id="pauseLevelSelectBtn" class="menu-btn secondary-btn" type="button">LEVEL SELECT</button>
+            <button id="pauseMenuBtn" class="menu-btn secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay (Phase 19) -->
+      <section id="gameOverScreen" class="overlay-screen" aria-label="Game over" hidden>
+        <div class="instructions-panel">
+          <h2 class="panel-heading">GAME OVER</h2>
+          <p id="gameOverReason" class="level-objective">System stability lost.</p>
+          <div class="menu-buttons">
+            <button id="gameOverRestartBtn" class="menu-btn primary-btn" type="button">RESTART</button>
+            <button id="gameOverLevelSelectBtn" class="menu-btn secondary-btn" type="button">LEVEL SELECT</button>
           </div>
         </div>
       </section>

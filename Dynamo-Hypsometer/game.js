@@ -14,6 +14,16 @@ const level2RestartBtn = document.getElementById("level2RestartBtn");
 const level2MenuBtn = document.getElementById("level2MenuBtn");
 const musicToggleBtn = document.getElementById("musicToggleBtn");
 const sfxToggleBtn = document.getElementById("sfxToggleBtn");
+const pauseScreen = document.getElementById("pauseScreen");
+const gameOverScreen = document.getElementById("gameOverScreen");
+const gameOverReason = document.getElementById("gameOverReason");
+const pauseBtn = document.getElementById("pauseBtn");
+const resumeBtn = document.getElementById("resumeBtn");
+const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+const pauseLevelSelectBtn = document.getElementById("pauseLevelSelectBtn");
+const pauseMenuBtn = document.getElementById("pauseMenuBtn");
+const gameOverRestartBtn = document.getElementById("gameOverRestartBtn");
+const gameOverLevelSelectBtn = document.getElementById("gameOverLevelSelectBtn");
 const volumeSlider = document.getElementById("volumeSlider");
 const startBtn = document.getElementById("startBtn");
 const levelSelectBtn = document.getElementById("levelSelectBtn");
@@ -50,6 +60,8 @@ const GAME_STATE = {
   LEVEL_INTRO: "level_intro",
   LEVEL_2_INTRO: "level_2_intro",
   LEVEL_2_COMPLETE: "level_2_complete",
+  PAUSED: "paused",
+  GAME_OVER: "game_over",
   STARTED: "started",
   LEVEL_COMPLETE: "level_complete",
 };
@@ -746,7 +758,15 @@ function setState(nextState) {
   const showLevelIntro = currentState === GAME_STATE.LEVEL_INTRO;
   const showLevel2Intro = currentState === GAME_STATE.LEVEL_2_INTRO;
   const showLevel2Complete = currentState === GAME_STATE.LEVEL_2_COMPLETE;
+  const showPaused = currentState === GAME_STATE.PAUSED;
+  const showGameOver = currentState === GAME_STATE.GAME_OVER;
   const showLevelComplete = currentState === GAME_STATE.LEVEL_COMPLETE;
+
+  if (pauseBtn) {
+    const canPause = currentState === GAME_STATE.STARTED || currentState === GAME_STATE.PAUSED;
+    pauseBtn.hidden = !canPause;
+    pauseBtn.textContent = currentState === GAME_STATE.PAUSED ? "RESUME" : "PAUSE";
+  }
 
   titleScreen.hidden = !showTitle;
   titleScreen.style.display = showTitle ? "flex" : "none";
@@ -776,6 +796,18 @@ function setState(nextState) {
     level2CompleteScreen.hidden = !showLevel2Complete;
     level2CompleteScreen.style.display = showLevel2Complete ? "flex" : "none";
     level2CompleteScreen.classList.toggle("active", showLevel2Complete);
+  }
+
+  if (pauseScreen) {
+    pauseScreen.hidden = !showPaused;
+    pauseScreen.style.display = showPaused ? "flex" : "none";
+    pauseScreen.classList.toggle("active", showPaused);
+  }
+
+  if (gameOverScreen) {
+    gameOverScreen.hidden = !showGameOver;
+    gameOverScreen.style.display = showGameOver ? "flex" : "none";
+    gameOverScreen.classList.toggle("active", showGameOver);
   }
 
   levelCompleteScreen.hidden = !showLevelComplete;
@@ -875,6 +907,49 @@ if (level2RestartBtn) {
   level2RestartBtn.addEventListener("click", () => {
     resetLevel2();
     setState(GAME_STATE.STARTED);
+  });
+}
+
+function togglePause() {
+  if (currentState === GAME_STATE.STARTED) {
+    playSfx("click");
+    setState(GAME_STATE.PAUSED);
+  } else if (currentState === GAME_STATE.PAUSED) {
+    playSfx("click");
+    setState(GAME_STATE.STARTED);
+  }
+}
+
+function restartActiveLevel() {
+  playSfx("click");
+  if (activeLevel === 2) {
+    resetLevel2();
+  } else {
+    resetLevel1();
+  }
+  setState(GAME_STATE.STARTED);
+}
+
+if (pauseBtn) pauseBtn.addEventListener("click", togglePause);
+if (resumeBtn) resumeBtn.addEventListener("click", togglePause);
+if (pauseRestartBtn) pauseRestartBtn.addEventListener("click", restartActiveLevel);
+if (pauseLevelSelectBtn) {
+  pauseLevelSelectBtn.addEventListener("click", () => {
+    playSfx("click");
+    setState(GAME_STATE.LEVEL_SELECT);
+  });
+}
+if (pauseMenuBtn) {
+  pauseMenuBtn.addEventListener("click", () => {
+    playSfx("click");
+    setState(GAME_STATE.TITLE);
+  });
+}
+if (gameOverRestartBtn) gameOverRestartBtn.addEventListener("click", restartActiveLevel);
+if (gameOverLevelSelectBtn) {
+  gameOverLevelSelectBtn.addEventListener("click", () => {
+    playSfx("click");
+    setState(GAME_STATE.LEVEL_SELECT);
   });
 }
 
@@ -1501,6 +1576,19 @@ function handleMouseUp() {
 function handleKeyDown(event) {
   const isEscape =
     event.key === "Escape" || event.key === "Esc" || event.code === "Escape";
+
+  const isPauseKey =
+    (event.key === "p" || event.key === "P" || event.code === "KeyP") &&
+    !event.repeat;
+
+  if (
+    isPauseKey &&
+    (currentState === GAME_STATE.STARTED || currentState === GAME_STATE.PAUSED)
+  ) {
+    event.preventDefault();
+    togglePause();
+    return;
+  }
 
   if (isEscape && currentState !== GAME_STATE.TITLE) {
     event.preventDefault();
@@ -3100,8 +3188,10 @@ function updateFlywheelPhysics() {
 }
 
 function animate(time) {
-  updateSelectedBlockMovement();
-  updateFlywheelPhysics();
+  if (currentState !== GAME_STATE.PAUSED) {
+    updateSelectedBlockMovement();
+    updateFlywheelPhysics();
+  }
   render(time);
   animationFrameId = window.requestAnimationFrame(animate);
 }
