@@ -210,6 +210,18 @@ const BACKSPIN_NORMAL_FRAMES = 360;  // 6s at 60fps
 const BACKSPIN_WARNING_FRAMES = 120; // 2s warning
 const BACKSPIN_ACTIVE_FRAMES = 120;  // 2s controlled backspin
 
+// Phase 16 flywheel rotation physics, torque & spark effects
+let flywheelAngle = 0;
+let flywheelAngularVelocity = 0.016;
+let torqueIntensity = 0.25; // 0..1 normalized
+const torqueSparks = Array.from({ length: 10 }, (_, i) => ({
+  angle: (i * Math.PI * 2) / 10,
+  radius: 106,
+  life: 0,
+  speed: 1.5 + (i % 3) * 0.8,
+  color: i % 2 === 0 ? "#ffe07d" : "#ff8b4d",
+}));
+
 // Phase 10 & 11 progress persistence
 const PROGRESS_STORAGE_KEY = "dynamoHypsometerProgress";
 const LEVEL2_UNLOCK_KEY = "dynamoHypsometerLevel2Unlocked";
@@ -1830,10 +1842,18 @@ function drawFlywheelCoilAssembly(time) {
   drawCoilBank(-Math.PI / 2, false);  // Top   - Blue (+)
   drawCoilBank(Math.PI / 2, true);    // Bottom - Orange (-)
 
+  // Subtle mechanical vibration during high torque / backspin
+  const vibAmp =
+    currentState === GAME_STATE.STARTED && torqueIntensity > 0.62
+      ? (torqueIntensity - 0.6) * 3.0
+      : 0;
+  const vibX = vibAmp ? Math.sin(time * 0.07) * vibAmp : 0;
+  const vibY = vibAmp ? Math.cos(time * 0.09) * vibAmp : 0;
+
   // Rotating metallic flywheel assembly
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(time * 0.00095);
+  ctx.translate(cx + vibX, cy + vibY);
+  ctx.rotate(flywheelAngle);
 
   // Heavy outer metallic rim
   ctx.beginPath();
@@ -1927,6 +1947,20 @@ function drawFlywheelCoilAssembly(time) {
       ? `rgba(255, 160, 72, ${0.45 + pulse * 0.35})`
       : `rgba(92, 220, 255, ${0.45 + pulse * 0.35})`;
     ctx.fill();
+  });
+
+  // High-torque sparks flying off the flywheel rim
+  torqueSparks.forEach((sp) => {
+    if (sp.life <= 0) return;
+    const sx = cx + Math.cos(sp.angle) * sp.radius;
+    const sy = cy + Math.sin(sp.angle) * sp.radius;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, sp.life);
+    ctx.fillStyle = sp.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   });
 
   ctx.restore();
@@ -2685,6 +2719,21 @@ function drawFrameAndLabel() {
       ctx.fillText(`PROGRESS: ${overallPct}%  |  TIME: ${secs}s`, CANVAS_WIDTH / 2, 92);
     }
 
+    // Phase 16 compact torque indicator bar in top HUD
+    const torquePct = Math.round(torqueIntensity * 100);
+    const tBarX = 96;
+    const tBarY = CANVAS_HEIGHT - 22;
+    const tBarW = 78;
+    const tBarH = 6;
+    ctx.textAlign = "left";
+    ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillStyle = torqueIntensity > 0.65 ? "#ff9d5c" : "#74dfff";
+    ctx.fillText(`TORQUE: ${torquePct}%`, tBarX, tBarY - 6);
+    ctx.fillStyle = "rgba(18, 34, 54, 0.85)";
+    ctx.fillRect(tBarX, tBarY, tBarW, tBarH);
+    ctx.fillStyle = torqueIntensity > 0.65 ? "#ff7b3b" : "#44d4ff";
+    ctx.fillRect(tBarX, tBarY, tBarW * torqueIntensity, tBarH);
+
     // Subtle bottom controls hint bar inside the water channel edge
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(185, 224, 248, 0.75)";
@@ -2712,8 +2761,59 @@ function render(time = 0) {
   drawFrameAndLabel();
 }
 
+function updateFlywheelPhysics() {
+  const isLevelCompleted =
+    currentState === GAME_STATE.LEVEL_COMPLETE ||
+    currentState === GAME_STATE.LEVEL_2_COMPLETE;
+
+  let targetVelocity = 0.016;
+  let targetTorque = 0.22;
+
+  if (isLevelCompleted) {
+    targetVelocity = 0.004;
+    targetTorque = 0.08;
+  } else if (activeLevel === 2 && currentState === GAME_STATE.STARTED) {
+    if (backspinState === "warning") {
+      targetVelocity = 0.028;
+      targetTorque = 0.68;
+    } else if (backspinState === "active") {
+      targetVelocity = -0.042;
+      targetTorque = 0.95;
+    } else if (leftBridgeActive && rightBridgeActive) {
+      targetVelocity = 0.032;
+      targetTorque = 0.58;
+    } else if (leftBridgeActive || rightBridgeActive) {
+      targetVelocity = 0.024;
+      targetTorque = 0.42;
+    }
+  } else if (activeLevel === 1 && currentState === GAME_STATE.STARTED) {
+    if (bridgeActive) {
+      targetVelocity = 0.028;
+      targetTorque = 0.52;
+    }
+  }
+
+  // Smooth acceleration/deceleration without visual jumps
+  flywheelAngularVelocity += (targetVelocity - flywheelAngularVelocity) * 0.05;
+  torqueIntensity += (targetTorque - torqueIntensity) * 0.06;
+  flywheelAngle += flywheelAngularVelocity;
+
+  // Lightweight spark bursts during high-torque moments
+  torqueSparks.forEach((sp, i) => {
+    if (sp.life > 0) {
+      sp.radius += sp.speed;
+      sp.life -= 0.05;
+    } else if (torqueIntensity > 0.62 && Math.random() < 0.04) {
+      sp.angle = flywheelAngle + (i * Math.PI * 2) / torqueSparks.length;
+      sp.radius = 104;
+      sp.life = 1;
+    }
+  });
+}
+
 function animate(time) {
   updateSelectedBlockMovement();
+  updateFlywheelPhysics();
   render(time);
   animationFrameId = window.requestAnimationFrame(animate);
 }
